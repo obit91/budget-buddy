@@ -1,3 +1,5 @@
+import { applyTransactionFilters, getTransactionCategories } from "./transactionFilters.js";
+
 const shekel = new Intl.NumberFormat("he-IL", {
   style: "currency",
   currency: "ILS",
@@ -20,8 +22,15 @@ const elements = {
   categories: document.querySelector("#categories"),
   merchants: document.querySelector("#merchants"),
   transactions: document.querySelector("#transactions"),
+  transactionCount: document.querySelector("#transactionCount"),
   monthFilter: document.querySelector("#monthFilter"),
   searchFilter: document.querySelector("#searchFilter"),
+  typeFilter: document.querySelector("#typeFilter"),
+  actualTypeFilter: document.querySelector("#actualTypeFilter"),
+  categoryFilter: document.querySelector("#categoryFilter"),
+  minAmountFilter: document.querySelector("#minAmountFilter"),
+  maxAmountFilter: document.querySelector("#maxAmountFilter"),
+  clearFiltersButton: document.querySelector("#clearFiltersButton"),
   refreshButton: document.querySelector("#refreshButton"),
   olderButton: document.querySelector("#olderButton"),
   resetButton: document.querySelector("#resetButton"),
@@ -36,6 +45,12 @@ elements.resetButton.addEventListener("click", () => {
 });
 elements.monthFilter.addEventListener("change", renderTransactions);
 elements.searchFilter.addEventListener("input", renderTransactions);
+elements.typeFilter.addEventListener("change", renderTransactions);
+elements.actualTypeFilter.addEventListener("change", renderTransactions);
+elements.categoryFilter.addEventListener("change", renderTransactions);
+elements.minAmountFilter.addEventListener("input", renderTransactions);
+elements.maxAmountFilter.addEventListener("input", renderTransactions);
+elements.clearFiltersButton.addEventListener("click", clearTransactionFilters);
 
 await refresh();
 setInterval(refreshStatus, 3000);
@@ -87,7 +102,7 @@ function renderStatus(status) {
     elements.syncState.className = "pill error";
     elements.cacheStatus.textContent = status.hasRiseUpPat
       ? status.sync.error
-      : "RISEUP_PAT is missing. Run npm run setup token flow from README, then restart.";
+      : "RISEUP_PAT is missing. Run node scripts/setup-riseup-pat.js (see README), then restart.";
     return;
   }
 
@@ -115,6 +130,7 @@ function renderDashboard() {
   renderRankList(elements.categories, dashboard.categories);
   renderRankList(elements.merchants, dashboard.merchants);
   renderMonthFilter();
+  renderCategoryFilter();
   renderTransactions();
 }
 
@@ -170,18 +186,40 @@ function renderMonthFilter() {
   elements.monthFilter.value = dashboard.cache.months.includes(selected) ? selected : "";
 }
 
+function renderCategoryFilter() {
+  const selected = elements.categoryFilter.value;
+  const categories = getTransactionCategories(dashboard.transactions);
+  elements.categoryFilter.innerHTML = `<option value="">All categories</option>`;
+
+  for (const category of categories) {
+    const option = document.createElement("option");
+    option.value = category;
+    option.textContent = category;
+    elements.categoryFilter.append(option);
+  }
+
+  elements.categoryFilter.value = categories.includes(selected) ? selected : "";
+}
+
 function renderTransactions() {
-  const month = elements.monthFilter.value;
-  const query = elements.searchFilter.value.trim().toLowerCase();
-  const transactions = dashboard.transactions.filter((transaction) => {
-    const matchesMonth = !month || transaction.cashflowDate === month;
-    const haystack = `${transaction.businessName} ${transaction.categoryLabel}`.toLowerCase();
-    return matchesMonth && (!query || haystack.includes(query));
+  const transactions = applyTransactionFilters(dashboard.transactions, {
+    month: elements.monthFilter.value,
+    query: elements.searchFilter.value,
+    type: elements.typeFilter.value,
+    actualType: elements.actualTypeFilter.value,
+    category: elements.categoryFilter.value,
+    minAmount: elements.minAmountFilter.value,
+    maxAmount: elements.maxAmountFilter.value,
   });
 
+  const visibleTransactions = transactions.slice(0, 500);
+  elements.transactionCount.textContent =
+    visibleTransactions.length < transactions.length
+      ? `Showing ${visibleTransactions.length} of ${transactions.length} matching transactions (${dashboard.transactions.length} total)`
+      : `${transactions.length} of ${dashboard.transactions.length} transactions`;
   elements.transactions.innerHTML = "";
 
-  for (const transaction of transactions.slice(0, 500)) {
+  for (const transaction of visibleTransactions) {
     const row = document.createElement("tr");
     const amountClass = transaction.isIncome ? "income" : "expense";
     const sign = transaction.isIncome ? "" : "-";
@@ -194,6 +232,17 @@ function renderTransactions() {
     `;
     elements.transactions.append(row);
   }
+}
+
+function clearTransactionFilters() {
+  elements.monthFilter.value = "";
+  elements.searchFilter.value = "";
+  elements.typeFilter.value = "";
+  elements.actualTypeFilter.value = "";
+  elements.categoryFilter.value = "";
+  elements.minAmountFilter.value = "";
+  elements.maxAmountFilter.value = "";
+  renderTransactions();
 }
 
 function setButtonsDisabled(disabled) {

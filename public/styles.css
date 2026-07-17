@@ -236,7 +236,25 @@ button:disabled {
 
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+  justify-content: flex-end;
+  max-width: 820px;
+}
+
+.filters input,
+.filters select {
+  min-width: 150px;
+}
+
+.filters button {
+  padding: 10px 14px;
+}
+
+.result-count {
+  margin: -10px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
 input,

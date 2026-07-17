@@ -104,10 +104,14 @@ function buildSinkInsights(categoryTotals, merchantTotals, totalExpenses) {
   }
 
   if (topMerchant) {
+    const repeatText =
+      topMerchant.count >= 3
+        ? `This merchant appears ${topMerchant.count} times in cached expenses.`
+        : `This is the highest-spend merchant in the cached period (${topMerchant.count} transaction${topMerchant.count === 1 ? "" : "s"}).`;
     insights.push({
       type: "merchant",
       title: `${topMerchant.name} is the top merchant`,
-      body: `Small reductions here can have an outsized effect because this merchant repeats often.`,
+      body: repeatText,
       amount: topMerchant.total,
     });
   }
@@ -116,19 +120,22 @@ function buildSinkInsights(categoryTotals, merchantTotals, totalExpenses) {
 }
 
 function buildTrendInsights(monthly) {
-  if (monthly.length < 2) {
+  const currentMonth = monthKey(new Date());
+  const completedMonths = monthly.filter((month) => month.month !== currentMonth);
+
+  if (completedMonths.length < 2) {
     return [];
   }
 
-  const previous = monthly.at(-2);
-  const current = monthly.at(-1);
+  const previous = completedMonths.at(-2);
+  const current = completedMonths.at(-1);
   const delta = current.expenses - previous.expenses;
   const direction = delta >= 0 ? "up" : "down";
 
   return [
     {
       type: "trend",
-      title: `Recent monthly spending is ${direction}`,
+      title: `Completed monthly spending is ${direction}`,
       body: `${current.month} changed by ${formatCurrency(Math.abs(delta))} compared with ${previous.month}.`,
       amount: delta,
     },
@@ -164,7 +171,7 @@ function buildEnvelopeInsights(months, cache) {
     .slice(0, 3)
     .map((item) => ({
       type: "saving",
-      title: `${item.envelope.id || "A budget envelope"} exceeded plan`,
+      title: `${envelopeTitle(item.envelope)} exceeded plan`,
       body: `${item.month} was ${formatCurrency(item.overBy)} above the planned amount.`,
       amount: item.overBy,
     }));
@@ -189,11 +196,23 @@ function buildFixedVariableInsights(expenseTransactions) {
   return [
     {
       type: "mix",
-      title: "Fixed vs. flexible spending split",
-      body: `${formatPercent(variable / (fixed + variable))} of cached expenses are flexible/variable.`,
+      title: "Fixed vs. variable spending split",
+      body: `${formatPercent(variable / (fixed + variable))} of cached expenses are marked variable or unclassified.`,
       amount: variable,
     },
   ];
+}
+
+function envelopeTitle(envelope) {
+  return (
+    envelope.name ||
+    envelope.title ||
+    envelope.label ||
+    envelope.categoryLabel ||
+    envelope.categoryName ||
+    envelope.displayName ||
+    "A budget envelope"
+  );
 }
 
 function groupTotals(transactions, key) {
@@ -227,4 +246,8 @@ function formatPercent(value) {
     style: "percent",
     maximumFractionDigits: 0,
   }).format(value || 0);
+}
+
+function monthKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }

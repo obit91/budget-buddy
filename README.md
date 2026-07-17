@@ -11,6 +11,7 @@ transaction cache.
 
 ```bash
 npm install
+npm test
 npm start
 ```
 
@@ -32,7 +33,9 @@ Website features:
 ## RiseUp MCP access
 
 This repo is configured to expose the official RiseUp MCP server to Copilot/Squad as
-the `riseup` MCP server in `.mcp.json` and `.copilot/mcp-config.json`.
+the `riseup` MCP server in `.mcp.json` and `.copilot/mcp-config.json`. The local
+website uses the dependency installed by `npm install` rather than downloading an
+MCP package at runtime.
 
 Required local setup:
 

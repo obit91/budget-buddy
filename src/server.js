@@ -1,7 +1,8 @@
 import http from "node:http";
 import fs from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   clearCache,
   getOlderMonths,
@@ -16,6 +17,9 @@ import { getBudget, getTransactions } from "./riseupMcpClient.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
 const port = Number(process.env.PORT || 3333);
+const loopbackHost = "127.0.0.1";
+const allowedSyncModes = new Set(["initial", "recent", "older", "reset"]);
+const maxSyncMonths = 12;
 
 let syncState = {
   running: false,
@@ -27,25 +31,32 @@ let syncState = {
 
 const server = http.createServer(async (request, response) => {
   try {
-    const url = new URL(request.url, `http://${request.headers.host}`);
+    const host = request.headers.host || `localhost:${port}`;
+    const url = new URL(request.url, `http://${host}`);
 
     if (url.pathname.startsWith("/api/")) {
+      if (!isTrustedLocalRequest(request)) {
+        sendJson(response, 403, { error: "Forbidden" });
+        return;
+      }
+
       await handleApi(request, response, url);
       return;
     }
 
     await serveStatic(response, url.pathname);
   } catch (error) {
-    sendJson(response, 500, {
-      error: error.message,
-    });
+    console.error(error);
+    sendError(response, error);
   }
 });
 
-server.listen(port, () => {
-  console.log(`Budget Buddy is running at http://localhost:${port}`);
-  void bootstrapSync();
-});
+export function startServer() {
+  server.listen(port, loopbackHost, () => {
+    console.log(`Budget Buddy is running at http://${loopbackHost}:${port}`);
+    void bootstrapSync();
+  });
+}
 
 async function handleApi(request, response, url) {
   if (request.method === "GET" && url.pathname === "/api/status") {
@@ -69,10 +80,8 @@ async function handleApi(request, response, url) {
 
   if (request.method === "POST" && url.pathname === "/api/sync") {
     const body = await readJsonBody(request);
-    const result = await syncCache({
-      mode: body.mode || "recent",
-      months: Number(body.months || 2),
-    });
+    const syncRequest = validateSyncRequest(body);
+    const result = await syncCache(syncRequest);
     sendJson(response, 200, result);
     return;
   }
@@ -85,13 +94,13 @@ async function bootstrapSync() {
     const cache = await readCache();
     const mode = Object.keys(cache.months).length === 0 ? "initial" : "recent";
     await syncCache({ mode, months: mode === "initial" ? 6 : 2 });
-  } catch (error) {
+  } catch {
     syncState = {
       ...syncState,
       running: false,
       mode: "idle",
       finishedAt: new Date().toISOString(),
-      error: error.message,
+      error: "Sync failed. Check RiseUp MCP setup and server logs.",
     };
   }
 }
@@ -150,14 +159,15 @@ async function syncCache({ mode, months }) {
       dashboard: buildDashboard(savedCache),
     };
   } catch (error) {
+    console.error(error);
     syncState = {
       running: false,
       mode: "idle",
       startedAt: syncState.startedAt,
       finishedAt: new Date().toISOString(),
-      error: error.message,
+      error: "Sync failed. Check RiseUp MCP setup and server logs.",
     };
-    throw error;
+    throw new Error("Sync failed.");
   }
 }
 
@@ -171,6 +181,69 @@ function selectMonths(cache, mode, months) {
   }
 
   return getRecentMonths(months || 2);
+}
+
+export function validateSyncRequest(body = {}) {
+  const mode = typeof body.mode === "string" && body.mode ? body.mode : "recent";
+  if (!allowedSyncModes.has(mode)) {
+    const error = new Error("Invalid sync mode.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const defaultMonths = mode === "initial" || mode === "reset" ? 6 : mode === "older" ? 3 : 2;
+  const numericMonths = Number(body.months ?? defaultMonths);
+  const integerMonths = Number.isFinite(numericMonths) ? Math.trunc(numericMonths) : defaultMonths;
+  const months = Math.min(Math.max(integerMonths, 1), maxSyncMonths);
+
+  return { mode, months };
+}
+
+export function isTrustedLocalRequest(request) {
+  return isAllowedHost(request.headers.host) && isAllowedOrigin(request.headers.origin);
+}
+
+export function isAllowedHost(hostHeader) {
+  if (!hostHeader || typeof hostHeader !== "string") {
+    return false;
+  }
+
+  try {
+    const { hostname } = new URL(`http://${hostHeader}`);
+    return isLoopbackHostname(hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedOrigin(originHeader) {
+  if (!originHeader) {
+    return true;
+  }
+
+  if (typeof originHeader !== "string" || originHeader === "null") {
+    return false;
+  }
+
+  try {
+    const { hostname } = new URL(originHeader);
+    return isLoopbackHostname(hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isLoopbackHostname(hostname) {
+  const normalized = hostname.toLowerCase();
+  if (normalized === "localhost" || normalized === "::1" || normalized === "[::1]") {
+    return true;
+  }
+
+  if (net.isIP(normalized) === 4) {
+    return normalized.startsWith("127.");
+  }
+
+  return false;
 }
 
 async function serveStatic(response, requestedPath) {
@@ -211,7 +284,13 @@ async function readJsonBody(request) {
     return {};
   }
 
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    const error = new Error("Invalid JSON body.");
+    error.statusCode = 400;
+    throw error;
+  }
 }
 
 function sendJson(response, statusCode, value) {
@@ -222,10 +301,20 @@ function sendJson(response, statusCode, value) {
   response.end(JSON.stringify(value));
 }
 
+function sendError(response, error) {
+  const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
+  const message = statusCode >= 500 ? "Request failed." : error.message;
+  sendJson(response, statusCode, { error: message });
+}
+
 function contentType(filePath) {
   if (filePath.endsWith(".html")) return "text/html; charset=utf-8";
   if (filePath.endsWith(".css")) return "text/css; charset=utf-8";
   if (filePath.endsWith(".js")) return "text/javascript; charset=utf-8";
   if (filePath.endsWith(".svg")) return "image/svg+xml";
   return "application/octet-stream";
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  startServer();
 }
