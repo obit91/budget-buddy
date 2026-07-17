@@ -37,6 +37,8 @@ Before starting work, check your capability profile in `.squad/team.md` under th
 
 ## Branch Naming
 
+Before editing repository files, create and switch to a dedicated branch. Never commit directly to `main`; all changes must be proposed through a pull request targeting `main`.
+
 Use the squad branch convention:
 ```
 squad/{issue-number}-{kebab-case-slug}
@@ -46,6 +48,7 @@ Example: `squad/42-fix-login-validation`
 ## PR Guidelines
 
 When opening a PR:
+- Open the PR from the dedicated branch to `main`; do not merge it yourself.
 - Reference the issue: `Closes #{issue-number}`
 - If the issue had a `squad:{member}` label, mention the member: `Working as {member} ({role})`
 - If this is a 🟡 needs-review task, add to the PR description: `⚠️ This task was flagged as "needs review" — please have a squad member review before merging.`
