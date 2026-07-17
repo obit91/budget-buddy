@@ -1,8 +1,9 @@
 export function buildDashboard(cache) {
   const months = Object.keys(cache.months).sort().reverse();
-  const transactions = months.flatMap((month) =>
+  const rawTransactions = months.flatMap((month) =>
     normalizeTransactions(cache.months[month]?.transactions, month),
   );
+  const transactions = excludeCreditCardPaymentTransactions(rawTransactions);
   const expenseTransactions = transactions.filter((transaction) => !transaction.isIncome);
   const incomeTransactions = transactions.filter((transaction) => transaction.isIncome);
   const totalExpenses = sum(expenseTransactions.map((transaction) => transaction.amount));
@@ -75,7 +76,9 @@ function normalizeTransactions(rawTransactions = [], fallbackMonth) {
 function buildMonthlySummary(months, cache) {
   return months
     .map((month) => {
-      const transactions = normalizeTransactions(cache.months[month]?.transactions, month);
+      const transactions = excludeCreditCardPaymentTransactions(
+        normalizeTransactions(cache.months[month]?.transactions, month),
+      );
       const expenses = transactions.filter((transaction) => !transaction.isIncome);
       const income = transactions.filter((transaction) => transaction.isIncome);
 
@@ -87,6 +90,36 @@ function buildMonthlySummary(months, cache) {
       };
     })
     .reverse();
+}
+
+function excludeCreditCardPaymentTransactions(transactions) {
+  return transactions.filter((transaction) => !isCreditCardPaymentTransaction(transaction));
+}
+
+function isCreditCardPaymentTransaction(transaction) {
+  if (transaction.isIncome || transaction.sourceType !== "checkingAccount") {
+    return false;
+  }
+
+  const businessName = normalizeBusinessName(transaction.businessName);
+  return creditCardPaymentBusinessNames.some((name) => businessName.includes(name));
+}
+
+const creditCardPaymentBusinessNames = [
+  "כאל",
+  "ישראכרט",
+  "מקס איט",
+  "cal",
+  "isracard",
+  "max it",
+];
+
+function normalizeBusinessName(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function buildSinkInsights(categoryTotals, merchantTotals, totalExpenses) {
