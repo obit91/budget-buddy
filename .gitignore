@@ -5,11 +5,13 @@
 !.env.example
 !.env.sample
 !.env.template
+node_modules/
 .squad/orchestration-log/
 .squad/log/
 .squad/decisions/inbox/
 .squad/sessions/
 .squad/.scratch/
 .squad/.cache/
+.budget-buddy-cache/
 # Squad: SubSquad activation file (local to this machine)
 .squad-workstream

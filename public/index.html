@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Budget Buddy</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Local RiseUp dashboard</p>
+        <h1>Budget Buddy</h1>
+        <p class="subtitle">
+          Private cash-flow history, quick insights, and simple spending patterns from your
+          RiseUp MCP data.
+        </p>
+      </div>
+      <div class="status-card">
+        <span id="syncState" class="pill">Checking...</span>
+        <p id="cacheStatus">Loading local cache status</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="toolbar" aria-label="Data controls">
+        <button id="refreshButton">Refresh last 2 months</button>
+        <button id="olderButton" class="secondary">Load 3 older months</button>
+        <button id="resetButton" class="danger">Hard reset cache</button>
+      </section>
+
+      <section class="grid cards" aria-label="Cash-flow summary">
+        <article class="card">
+          <span>Total income</span>
+          <strong id="totalIncome">₪0</strong>
+        </article>
+        <article class="card">
+          <span>Total expenses</span>
+          <strong id="totalExpenses">₪0</strong>
+        </article>
+        <article class="card">
+          <span>Net cash-flow</span>
+          <strong id="netCashflow">₪0</strong>
+        </article>
+        <article class="card">
+          <span>Cached months</span>
+          <strong id="monthCount">0</strong>
+        </article>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">AI-style insights</p>
+            <h2>Where attention can save money</h2>
+          </div>
+        </div>
+        <div id="insights" class="insights"></div>
+      </section>
+
+      <section class="two-column">
+        <article class="panel">
+          <p class="eyebrow">Greatest sinks</p>
+          <h2>Top categories</h2>
+          <div id="categories" class="rank-list"></div>
+        </article>
+        <article class="panel">
+          <p class="eyebrow">Repeated merchants</p>
+          <h2>Top merchants</h2>
+          <div id="merchants" class="rank-list"></div>
+        </article>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">History</p>
+            <h2>Transactions</h2>
+          </div>
+          <div class="filters">
+            <select id="monthFilter" aria-label="Filter by month">
+              <option value="">All months</option>
+            </select>
+            <input id="searchFilter" type="search" placeholder="Search merchant/category" />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Merchant</th>
+                <th>Category</th>
+                <th>Type</th>
+                <th class="amount">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="transactions"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
