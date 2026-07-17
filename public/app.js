@@ -17,6 +17,17 @@ let dashboard = {
   cache: { months: [] },
 };
 let transactionSort = { key: "date", direction: "desc" };
+let pendingRangePreset = "3m";
+let pendingCustomDateRange = "";
+
+const rangePresetLabels = {
+  "1d": "1 day back",
+  "1w": "1 week back",
+  "1m": "1 month back",
+  "3m": "3 months back",
+  "6m": "6 months back",
+  custom: "Custom dates",
+};
 
 const elements = {
   syncState: document.querySelector("#syncState"),
@@ -34,10 +45,18 @@ const elements = {
   monthlyTrends: document.querySelector("#monthlyTrends"),
   transactions: document.querySelector("#transactions"),
   transactionCount: document.querySelector("#transactionCount"),
+  dateFilterSummary: document.querySelector("#dateFilterSummary"),
   dateModeFilters: [...document.querySelectorAll("input[name='dateMode']")],
   monthFilter: document.querySelector("#monthFilter"),
   advancedDateFilters: document.querySelector("#advancedDateFilters"),
+  openRangeDialogButton: document.querySelector("#openRangeDialogButton"),
+  dateRangeDialog: document.querySelector("#dateRangeDialog"),
+  closeRangeDialogButton: document.querySelector("#closeRangeDialogButton"),
+  cancelRangeDialogButton: document.querySelector("#cancelRangeDialogButton"),
+  applyRangeDialogButton: document.querySelector("#applyRangeDialogButton"),
   rangePresetFilter: document.querySelector("#rangePresetFilter"),
+  rangePresetButtons: [...document.querySelectorAll("[data-range-preset]")],
+  rangeSelectionText: document.querySelector("#rangeSelectionText"),
   customDateRangeFilter: document.querySelector("#customDateRangeFilter"),
   customDateRangeWrap: document.querySelector("#customDateRangeWrap"),
   searchFilter: document.querySelector("#searchFilter"),
@@ -73,11 +92,18 @@ for (const dateModeFilter of elements.dateModeFilters) {
   });
 }
 elements.monthFilter.addEventListener("change", renderTransactions);
-elements.rangePresetFilter.addEventListener("change", () => {
-  updateDateFilterVisibility();
-  renderTransactions();
+elements.openRangeDialogButton.addEventListener("click", openRangeDialog);
+elements.closeRangeDialogButton.addEventListener("click", closeRangeDialog);
+elements.cancelRangeDialogButton.addEventListener("click", closeRangeDialog);
+elements.applyRangeDialogButton.addEventListener("click", applyRangeDialog);
+elements.dateRangeDialog.addEventListener("click", (event) => {
+  if (event.target === elements.dateRangeDialog) {
+    closeRangeDialog();
+  }
 });
-elements.customDateRangeFilter.addEventListener("input", renderTransactions);
+for (const rangePresetButton of elements.rangePresetButtons) {
+  rangePresetButton.addEventListener("click", () => chooseRangePreset(rangePresetButton.dataset.rangePreset));
+}
 elements.searchFilter.addEventListener("input", renderTransactions);
 elements.typeFilter.addEventListener("change", renderTransactions);
 elements.actualTypeFilter.addEventListener("change", renderTransactions);
@@ -305,18 +331,25 @@ function renderCategoryFilter() {
 }
 
 function renderTransactions() {
-  const transactions = sortTransactions(applyTransactionFilters(dashboard.transactions, {
-    dateMode: getDateMode(),
-    month: elements.monthFilter.value,
-    rangePreset: elements.rangePresetFilter.value,
-    customDateRange: elements.customDateRangeFilter.value,
-    query: elements.searchFilter.value,
-    type: elements.typeFilter.value,
-    actualType: elements.actualTypeFilter.value,
-    category: elements.categoryFilter.value,
-    minAmount: elements.minAmountFilter.value,
-    maxAmount: elements.maxAmountFilter.value,
-  }), transactionSort);
+  updateDateFilterSummary();
+  const transactions = sortTransactions(
+    applyTransactionFilters(
+      dashboard.transactions,
+      {
+        dateMode: getDateMode(),
+        month: elements.monthFilter.value,
+        rangePreset: elements.rangePresetFilter.value,
+        customDateRange: elements.customDateRangeFilter.value,
+        query: elements.searchFilter.value,
+        type: elements.typeFilter.value,
+        actualType: elements.actualTypeFilter.value,
+        category: elements.categoryFilter.value,
+        minAmount: elements.minAmountFilter.value,
+        maxAmount: elements.maxAmountFilter.value,
+      },
+    ),
+    transactionSort,
+  );
 
   const visibleTransactions = transactions.slice(0, 500);
   elements.transactionCount.textContent =
@@ -364,13 +397,84 @@ function getDateMode() {
 function setDefaultDateRange() {
   elements.rangePresetFilter.value = elements.rangePresetFilter.value || "3m";
   elements.customDateRangeFilter.value = formatDisplayDateRange(getPresetDateRange("3m"));
+  pendingRangePreset = elements.rangePresetFilter.value;
+  pendingCustomDateRange = elements.customDateRangeFilter.value;
+  updateRangeSelectionText();
 }
 
 function updateDateFilterVisibility() {
   const rangeMode = getDateMode() === "range";
   elements.monthFilter.disabled = rangeMode;
-  elements.advancedDateFilters.hidden = !rangeMode;
-  elements.customDateRangeWrap.hidden = !rangeMode || elements.rangePresetFilter.value !== "custom";
+  elements.openRangeDialogButton.disabled = !rangeMode;
+  elements.advancedDateFilters.classList.toggle("inactive", !rangeMode);
+  updateDateFilterSummary();
+}
+
+function openRangeDialog() {
+  pendingRangePreset = elements.rangePresetFilter.value || "3m";
+  pendingCustomDateRange = elements.customDateRangeFilter.value;
+  updateRangeDialogState();
+  elements.dateRangeDialog.showModal();
+  if (pendingRangePreset === "custom") {
+    elements.customDateRangeFilter.focus();
+  }
+}
+
+function closeRangeDialog() {
+  elements.dateRangeDialog.close();
+}
+
+function chooseRangePreset(preset) {
+  pendingRangePreset = preset;
+  updateRangeDialogState();
+}
+
+function applyRangeDialog() {
+  elements.rangePresetFilter.value = pendingRangePreset;
+  if (pendingRangePreset !== "custom") {
+    elements.customDateRangeFilter.value = formatDisplayDateRange(getPresetDateRange(pendingRangePreset));
+  }
+  pendingCustomDateRange = elements.customDateRangeFilter.value;
+  closeRangeDialog();
+  updateDateFilterVisibility();
+  updateRangeSelectionText();
+  renderTransactions();
+}
+
+function updateRangeDialogState() {
+  for (const button of elements.rangePresetButtons) {
+    button.classList.toggle("active", button.dataset.rangePreset === pendingRangePreset);
+  }
+
+  elements.customDateRangeWrap.hidden = pendingRangePreset !== "custom";
+  if (pendingRangePreset === "custom") {
+    elements.customDateRangeFilter.value = pendingCustomDateRange || elements.customDateRangeFilter.value;
+  }
+}
+
+function updateDateFilterSummary() {
+  if (getDateMode() === "range") {
+    elements.dateFilterSummary.textContent = getRangeSummary();
+    updateRangeSelectionText();
+    return;
+  }
+
+  elements.dateFilterSummary.textContent = elements.monthFilter.value
+    ? formatMonthLabel(elements.monthFilter.value)
+    : "All cached months";
+}
+
+function updateRangeSelectionText() {
+  elements.rangeSelectionText.textContent = getRangeSummary();
+}
+
+function getRangeSummary() {
+  const preset = elements.rangePresetFilter.value || "3m";
+  if (preset === "custom") {
+    return elements.customDateRangeFilter.value || "Custom dates";
+  }
+
+  return `${rangePresetLabels[preset]} · ${formatDisplayDateRange(getPresetDateRange(preset))}`;
 }
 
 function updateTransactionSort(key) {

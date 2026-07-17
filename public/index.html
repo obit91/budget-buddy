@@ -123,42 +123,42 @@
               <p id="transactionCount" class="result-count">0 transactions</p>
             </div>
             <div class="filters" aria-label="Transaction filters">
-              <fieldset class="date-mode" aria-label="Date filter mode">
-                <label>
-                  <input type="radio" name="dateMode" value="month" checked />
-                  Specific month
-                </label>
-                <label>
-                  <input type="radio" name="dateMode" value="range" />
-                  Range
-                </label>
-              </fieldset>
-              <select id="monthFilter" aria-label="Filter by month">
-                <option value="">All months</option>
-              </select>
-              <details id="advancedDateFilters" class="advanced-filters" hidden>
-                <summary>Advanced date range</summary>
-                <div class="advanced-filter-grid">
-                  <select id="rangePresetFilter" aria-label="Date range preset">
-                    <option value="1d">1 day back</option>
-                    <option value="1w">1 week back</option>
-                    <option value="1m">1 month back</option>
-                    <option value="3m" selected>3 months back</option>
-                    <option value="6m">6 months back</option>
-                    <option value="custom">Custom</option>
-                  </select>
-                  <label id="customDateRangeWrap" class="custom-date-range" hidden>
-                    <span>Custom range</span>
-                    <input
-                      id="customDateRangeFilter"
-                      type="text"
-                      inputmode="numeric"
-                      placeholder="dd.mm.yyyy to dd.mm.yyyy"
-                      aria-label="Custom date range"
-                    />
+              <section class="date-filter-card" aria-label="Date filters">
+                <fieldset class="date-mode" aria-label="Date filter mode">
+                  <legend>Date view</legend>
+                  <label class="date-mode-option">
+                    <input type="radio" name="dateMode" value="month" checked />
+                    <span>
+                      <strong>Specific month</strong>
+                      <small>Use the cash-flow month selector</small>
+                    </span>
                   </label>
+                  <label class="date-mode-option">
+                    <input type="radio" name="dateMode" value="range" />
+                    <span>
+                      <strong>Range</strong>
+                      <small>Use a dashboard-style date window</small>
+                    </span>
+                  </label>
+                </fieldset>
+                <div class="date-selection-card">
+                  <span class="filter-label">Selected period</span>
+                  <strong id="dateFilterSummary">All cached months</strong>
+                  <select id="monthFilter" aria-label="Filter by month">
+                    <option value="">All months</option>
+                  </select>
+                  <details id="advancedDateFilters" class="advanced-filters">
+                    <summary>Advanced date range</summary>
+                    <div class="range-preview">
+                      <span id="rangeSelectionText">3 months back</span>
+                      <button id="openRangeDialogButton" type="button" class="secondary">
+                        Choose range
+                      </button>
+                    </div>
+                  </details>
+                  <input id="rangePresetFilter" type="hidden" value="3m" />
                 </div>
-              </details>
+              </section>
               <select id="typeFilter" aria-label="Filter by transaction type">
                 <option value="">All transactions</option>
                 <option value="income">Income</option>
@@ -247,6 +247,42 @@
         </section>
       </section>
     </main>
+
+    <dialog id="dateRangeDialog" class="range-dialog" aria-labelledby="dateRangeDialogTitle">
+      <form method="dialog" class="range-dialog-card">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Advanced date range</p>
+            <h2 id="dateRangeDialogTitle">Choose transaction window</h2>
+          </div>
+          <button id="closeRangeDialogButton" type="button" class="secondary dialog-close" aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div class="preset-grid" aria-label="Date range presets">
+          <button type="button" data-range-preset="1d">1 day back</button>
+          <button type="button" data-range-preset="1w">1 week back</button>
+          <button type="button" data-range-preset="1m">1 month back</button>
+          <button type="button" data-range-preset="3m">3 months back</button>
+          <button type="button" data-range-preset="6m">6 months back</button>
+          <button type="button" data-range-preset="custom">Custom dates</button>
+        </div>
+        <label id="customDateRangeWrap" class="custom-date-range" hidden>
+          <span>Custom range</span>
+          <input
+            id="customDateRangeFilter"
+            type="text"
+            inputmode="numeric"
+            placeholder="dd.mm.yyyy to dd.mm.yyyy"
+            aria-label="Custom date range"
+          />
+        </label>
+        <div class="dialog-actions">
+          <button id="cancelRangeDialogButton" type="button" class="secondary">Cancel</button>
+          <button id="applyRangeDialogButton" type="button">Apply range</button>
+        </div>
+      </form>
+    </dialog>
 
     <script src="/app.js" type="module"></script>
   </body>
