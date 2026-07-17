@@ -535,20 +535,24 @@ button:disabled {
 }
 
 .date-filter-card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(190px, 0.9fr) minmax(260px, 1.1fr);
-  gap: 12px;
+  grid-template-columns: 220px minmax(280px, 1fr);
+  align-items: stretch;
+  gap: 16px;
   flex-basis: 100%;
   min-width: min(100%, 520px);
-  border: 1px solid rgba(31, 77, 122, 0.12);
+  border: 1px solid rgba(23, 32, 51, 0.09);
   border-radius: 22px;
-  padding: 14px;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(231, 238, 247, 0.58)),
-    rgba(255, 255, 255, 0.62);
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 
 .date-mode {
+  display: grid;
+  grid-template-rows: auto 1fr 1fr;
+  gap: 8px;
   margin: 0;
   border: 0;
   padding: 0;
@@ -567,25 +571,32 @@ button:disabled {
 .date-mode-option {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 62px;
-  margin-top: 8px;
-  border: 1px solid rgba(23, 32, 51, 0.08);
+  gap: 12px;
+  min-height: 54px;
+  border: 1px solid rgba(23, 32, 51, 0.1);
   border-radius: 16px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.64);
+  background: #ffffff;
+  box-shadow: none;
   cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .date-mode-option:has(input:checked) {
-  border-color: rgba(31, 77, 122, 0.34);
-  background: linear-gradient(135deg, rgba(231, 238, 247, 0.96), rgba(246, 234, 209, 0.72));
-  box-shadow: inset 0 0 0 1px rgba(31, 77, 122, 0.1);
+  border-color: rgba(31, 77, 122, 0.52);
+  background: var(--blue-soft);
+  box-shadow: inset 3px 0 0 var(--blue);
 }
 
-.date-mode-option span {
-  display: grid;
-  gap: 3px;
+.date-mode-option:hover {
+  border-color: rgba(31, 77, 122, 0.28);
+}
+
+.date-mode-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--blue);
 }
 
 .date-mode-option strong,
@@ -593,52 +604,85 @@ button:disabled {
   color: var(--text);
 }
 
-.date-mode-option small {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
 .date-selection-card {
   display: grid;
-  gap: 10px;
-  align-content: start;
-  min-height: 132px;
-  border: 1px solid rgba(23, 32, 51, 0.08);
+  gap: 12px;
+  grid-template-rows: auto 1fr;
+  min-height: 124px;
+  border: 1px solid rgba(23, 32, 51, 0.1);
   border-radius: 18px;
   padding: 14px;
-  background: rgba(255, 250, 240, 0.78);
-}
-
-.range-selection-button {
-  display: grid;
-  gap: 6px;
-  width: 100%;
-  min-height: 82px;
-  border: 1px solid rgba(31, 77, 122, 0.14);
-  border-radius: 18px;
-  padding: 14px;
-  background: linear-gradient(135deg, rgba(246, 234, 209, 0.96), rgba(231, 238, 247, 0.9));
-  color: var(--text);
-  text-align: left;
+  background: #fffaf0;
   box-shadow: none;
 }
 
-.range-selection-button:hover {
-  border-color: rgba(185, 139, 47, 0.48);
-  transform: translateY(-1px);
+.date-selection-card select {
+  width: 100%;
+  height: 64px;
+  min-height: 64px;
+  align-self: stretch;
+  border-radius: 16px;
+  border-color: rgba(31, 77, 122, 0.16);
+  background: #fff;
+  font-weight: 850;
+}
+
+button.range-selection-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  min-height: 64px;
+  height: 100%;
+  border: 1px solid rgba(31, 77, 122, 0.18);
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: #ffffff;
+  color: var(--text);
+  text-align: left;
+  box-shadow: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+button.range-selection-button:hover {
+  border-color: rgba(31, 77, 122, 0.42);
+  background: var(--blue-soft);
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+
+.range-selection-button span:first-child {
+  display: grid;
+  gap: 8px;
 }
 
 .range-selection-button strong {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.25rem;
+  font-size: clamp(1.02rem, 2vw, 1.2rem);
   font-weight: 500;
   letter-spacing: -0.02em;
+  line-height: 1.16;
 }
 
 .range-selection-button small {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.74rem;
   font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.range-selection-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #172033, #244d74);
+  color: #fffaf0;
+  font-weight: 900;
+  box-shadow: 0 12px 22px rgba(31, 77, 122, 0.22);
 }
 
 .filters input,
@@ -674,7 +718,7 @@ select:focus {
 .range-dialog {
   width: min(620px, calc(100% - 28px));
   border: 0;
-  border-radius: 28px;
+  border-radius: 32px;
   padding: 0;
   background: transparent;
 }
@@ -685,10 +729,14 @@ select:focus {
 }
 
 .range-dialog-card {
+  position: relative;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.62);
-  border-radius: 28px;
-  padding: 24px;
+  border-radius: 32px;
+  padding: 26px;
   background:
+    radial-gradient(circle at 100% 0%, rgba(31, 77, 122, 0.14), transparent 15rem),
+    radial-gradient(circle at 0% 10%, rgba(185, 139, 47, 0.16), transparent 14rem),
     linear-gradient(135deg, rgba(255, 252, 246, 0.98), rgba(231, 238, 247, 0.96)),
     var(--surface-strong);
   box-shadow: 0 34px 90px rgba(17, 24, 39, 0.28);
@@ -722,23 +770,57 @@ button.dialog-close {
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .preset-grid button {
-  min-height: 64px;
-  border: 1px solid rgba(31, 77, 122, 0.12);
-  background: rgba(255, 255, 255, 0.74);
+  position: relative;
+  min-height: 72px;
+  border: 1px solid rgba(31, 77, 122, 0.1);
+  border-radius: 20px;
+  padding-left: 44px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 250, 240, 0.72)),
+    rgba(255, 255, 255, 0.74);
   color: var(--text);
+  text-align: left;
   box-shadow: none;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.preset-grid button::before {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(31, 77, 122, 0.28);
+  border-radius: 50%;
+  content: "";
+  transform: translateY(-50%);
+}
+
+.preset-grid button:hover {
+  border-color: rgba(31, 77, 122, 0.32);
+  transform: translateY(-1px);
 }
 
 .preset-grid button.active {
   border-color: rgba(185, 139, 47, 0.5);
   background: linear-gradient(135deg, var(--gold-soft), var(--blue-soft));
   color: var(--blue);
-  box-shadow: inset 0 0 0 1px rgba(185, 139, 47, 0.18);
+  box-shadow:
+    inset 0 0 0 1px rgba(185, 139, 47, 0.18),
+    0 14px 28px rgba(31, 77, 122, 0.1);
+}
+
+.preset-grid button.active::before {
+  border-color: var(--blue);
+  background: radial-gradient(circle, var(--blue) 42%, transparent 46%);
 }
 
 .custom-date-range {

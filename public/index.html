@@ -128,17 +128,11 @@
                   <legend>Date view</legend>
                   <label class="date-mode-option">
                     <input type="radio" name="dateMode" value="month" checked />
-                    <span>
-                      <strong>Specific month</strong>
-                      <small>Use the cash-flow month selector</small>
-                    </span>
+                    <strong>Specific month</strong>
                   </label>
                   <label class="date-mode-option">
                     <input type="radio" name="dateMode" value="range" />
-                    <span>
-                      <strong>Range</strong>
-                      <small>Use a dashboard-style date window</small>
-                    </span>
+                    <strong>Range</strong>
                   </label>
                 </fieldset>
                 <div class="date-selection-card">
@@ -147,8 +141,11 @@
                     <option value="">All months</option>
                   </select>
                   <button id="rangeSelectionButton" type="button" class="range-selection-button" hidden>
-                    <strong id="rangeSelectionText">3 months back</strong>
-                    <small>Click to configure</small>
+                    <span>
+                      <small>Current range</small>
+                      <strong id="rangeSelectionText">3 months back</strong>
+                    </span>
+                    <span class="range-selection-icon" aria-hidden="true">↗</span>
                   </button>
                   <input id="rangePresetFilter" type="hidden" value="3m" />
                 </div>
