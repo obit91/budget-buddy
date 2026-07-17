@@ -93,3 +93,57 @@ test("trend insight excludes the incomplete current month", () => {
 
   assert.equal(dashboard.insights.some((insight) => insight.type === "trend"), false);
 });
+
+test("dashboard excludes checking-account credit card payments from cashflow totals", () => {
+  const dashboard = buildDashboard({
+    updatedAt: null,
+    months: {
+      "2026-07": {
+        budget: { envelopes: [] },
+        transactions: [
+          {
+            transactionDate: "2026-07-01",
+            businessName: "Salary",
+            amount: 5000,
+            isIncome: true,
+            sourceType: "checkingAccount",
+          },
+          {
+            transactionDate: "2026-07-02",
+            businessName: "Grocery",
+            amount: 200,
+            isIncome: false,
+            sourceType: "creditCard",
+            categoryLabel: "Food",
+          },
+          {
+            transactionDate: "2026-07-10",
+            businessName: "כאל",
+            amount: 1200,
+            isIncome: false,
+            sourceType: "checkingAccount",
+            categoryLabel: "אחר",
+          },
+          {
+            transactionDate: "2026-07-12",
+            businessName: "Rent",
+            amount: 3000,
+            isIncome: false,
+            sourceType: "checkingAccount",
+            categoryLabel: "Housing",
+          },
+        ],
+      },
+    },
+  });
+
+  assert.equal(dashboard.summary.totalExpenses, 3200);
+  assert.equal(dashboard.summary.netCashflow, 1800);
+  assert.equal(dashboard.summary.transactionCount, 3);
+  assert.deepEqual(
+    dashboard.transactions.map((transaction) => transaction.businessName).sort(),
+    ["Grocery", "Rent", "Salary"],
+  );
+  assert.equal(dashboard.monthly[0].expenses, 3200);
+  assert.equal(dashboard.merchants.some((merchant) => merchant.name === "כאל"), false);
+});
