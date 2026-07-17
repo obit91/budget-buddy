@@ -1,5 +1,15 @@
 {
   "mcpServers": {
+    "riseup": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@riseup-oss/mcp@0.2.0"
+      ],
+      "env": {
+        "RISEUP_PAT": "${RISEUP_PAT}"
+      }
+    },
     "squad_state": {
       "command": "npx",
       "args": [
