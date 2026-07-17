@@ -117,43 +117,125 @@
       <section id="transactionsPanel" class="tab-panel" data-panel="transactions">
         <section class="panel">
           <div class="panel-heading transaction-heading">
-            <div>
+            <div class="panel-title">
               <p class="eyebrow">Transaction details</p>
               <h2>Explore local history</h2>
-              <p id="transactionCount" class="result-count">0 transactions</p>
             </div>
-            <div class="filters" aria-label="Transaction filters">
-              <select id="monthFilter" aria-label="Filter by month">
-                <option value="">All months</option>
-              </select>
-              <select id="typeFilter" aria-label="Filter by transaction type">
-                <option value="">All transactions</option>
-                <option value="income">Income</option>
-                <option value="expense">Expenses</option>
-              </select>
-              <select id="actualTypeFilter" aria-label="Filter by actual type">
-                <option value="">Fixed and variable</option>
-                <option value="fixed">Fixed</option>
-                <option value="variable">Variable</option>
-              </select>
-              <select id="categoryFilter" aria-label="Filter by category">
-                <option value="">All categories</option>
-              </select>
-              <input id="minAmountFilter" type="number" min="0" inputmode="decimal" placeholder="Min amount" />
-              <input id="maxAmountFilter" type="number" min="0" inputmode="decimal" placeholder="Max amount" />
-              <input id="searchFilter" type="search" placeholder="Search merchant/category" />
-              <button id="clearFiltersButton" type="button" class="secondary">Clear filters</button>
+            <p id="transactionCount" class="result-count">0 transactions</p>
+          </div>
+
+          <div class="filter-bar" role="group" aria-label="Transaction filters">
+            <div class="filter-row filter-row--date">
+              <div class="filter-field field-period">
+                <span class="filter-label">Date view</span>
+                <div class="segmented" role="radiogroup" aria-label="Date view">
+                  <label class="segment">
+                    <input type="radio" name="dateMode" value="month" checked />
+                    <span>Month</span>
+                  </label>
+                  <label class="segment">
+                    <input type="radio" name="dateMode" value="range" />
+                    <span>Range</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="filter-field field-period-value">
+                <span class="filter-label">Selected period</span>
+                <div class="period-value">
+                  <select id="monthFilter" aria-label="Filter by month">
+                    <option value="">All months</option>
+                  </select>
+                  <button
+                    id="rangeSelectionButton"
+                    type="button"
+                    class="period-button"
+                    hidden
+                    aria-haspopup="dialog"
+                    aria-label="Change date range"
+                  >
+                    <span class="period-button__text" id="rangeSelectionText">3 months back</span>
+                    <span class="period-button__icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2" />
+                        <path d="M16 2v4M8 2v4M3 10h18" />
+                      </svg>
+                    </span>
+                  </button>
+                  <input id="rangePresetFilter" type="hidden" value="3m" />
+                </div>
+              </div>
+            </div>
+
+            <div class="filter-row filter-row--attributes">
+              <label class="filter-field">
+                <span class="filter-label">Type</span>
+                <select id="typeFilter" aria-label="Filter by transaction type">
+                  <option value="">All transactions</option>
+                  <option value="income">Income</option>
+                  <option value="expense">Expenses</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span class="filter-label">Actual type</span>
+                <select id="actualTypeFilter" aria-label="Filter by actual type">
+                  <option value="">Fixed &amp; variable</option>
+                  <option value="fixed">Fixed</option>
+                  <option value="variable">Variable</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span class="filter-label">Category</span>
+                <select id="categoryFilter" aria-label="Filter by category">
+                  <option value="">All categories</option>
+                </select>
+              </label>
+              <label class="filter-field filter-field--amount">
+                <span class="filter-label">Min amount</span>
+                <input id="minAmountFilter" type="number" min="0" inputmode="decimal" placeholder="0" />
+              </label>
+              <label class="filter-field filter-field--amount">
+                <span class="filter-label">Max amount</span>
+                <input id="maxAmountFilter" type="number" min="0" inputmode="decimal" placeholder="Any" />
+              </label>
+              <label class="filter-field filter-field--search">
+                <span class="filter-label">Search</span>
+                <input id="searchFilter" type="search" placeholder="Merchant or category" />
+              </label>
+              <div class="filter-field filter-field--actions">
+                <button id="clearFiltersButton" type="button" class="secondary">Clear filters</button>
+              </div>
             </div>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Merchant</th>
-                  <th>Category</th>
-                  <th>Type</th>
-                  <th class="amount">Amount</th>
+                  <th aria-sort="descending">
+                    <button type="button" class="sort-button" data-sort="date">
+                      Date <span class="sort-indicator" aria-hidden="true">▼</span>
+                    </button>
+                  </th>
+                  <th aria-sort="none">
+                    <button type="button" class="sort-button" data-sort="merchant">
+                      Merchant <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th aria-sort="none">
+                    <button type="button" class="sort-button" data-sort="category">
+                      Category <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th aria-sort="none">
+                    <button type="button" class="sort-button" data-sort="type">
+                      Type <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th class="amount" aria-sort="none">
+                    <button type="button" class="sort-button amount" data-sort="amount">
+                      Amount <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody id="transactions"></tbody>
@@ -194,6 +276,42 @@
         </section>
       </section>
     </main>
+
+    <dialog id="dateRangeDialog" class="range-dialog" aria-labelledby="dateRangeDialogTitle">
+      <form method="dialog" class="range-dialog-card">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">Advanced date range</p>
+            <h2 id="dateRangeDialogTitle">Choose transaction window</h2>
+          </div>
+          <button id="closeRangeDialogButton" type="button" class="secondary dialog-close" aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div class="preset-grid" aria-label="Date range presets">
+          <button type="button" data-range-preset="1d">1 day back</button>
+          <button type="button" data-range-preset="1w">1 week back</button>
+          <button type="button" data-range-preset="1m">1 month back</button>
+          <button type="button" data-range-preset="3m">3 months back</button>
+          <button type="button" data-range-preset="6m">6 months back</button>
+          <button type="button" data-range-preset="custom">Custom dates</button>
+        </div>
+        <label id="customDateRangeWrap" class="custom-date-range" hidden>
+          <span>Custom range</span>
+          <input
+            id="customDateRangeFilter"
+            type="text"
+            inputmode="numeric"
+            placeholder="dd.mm.yyyy to dd.mm.yyyy"
+            aria-label="Custom date range"
+          />
+        </label>
+        <div class="dialog-actions">
+          <button id="cancelRangeDialogButton" type="button" class="secondary">Cancel</button>
+          <button id="applyRangeDialogButton" type="button">Apply range</button>
+        </div>
+      </form>
+    </dialog>
 
     <script src="/app.js" type="module"></script>
   </body>

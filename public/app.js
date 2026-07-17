@@ -1,4 +1,10 @@
-import { applyTransactionFilters, getTransactionCategories } from "./transactionFilters.js";
+import {
+  applyTransactionFilters,
+  formatDisplayDateRange,
+  getPresetDateRange,
+  getTransactionCategories,
+  sortTransactions,
+} from "./transactionFilters.js";
 
 const shekel = new Intl.NumberFormat("he-IL", {
   style: "currency",
@@ -9,6 +15,18 @@ const shekel = new Intl.NumberFormat("he-IL", {
 let dashboard = {
   transactions: [],
   cache: { months: [] },
+};
+let transactionSort = { key: "date", direction: "desc" };
+let pendingRangePreset = "3m";
+let pendingCustomDateRange = "";
+
+const rangePresetLabels = {
+  "1d": "1 day back",
+  "1w": "1 week back",
+  "1m": "1 month back",
+  "3m": "3 months back",
+  "6m": "6 months back",
+  custom: "Custom dates",
 };
 
 const elements = {
@@ -27,7 +45,18 @@ const elements = {
   monthlyTrends: document.querySelector("#monthlyTrends"),
   transactions: document.querySelector("#transactions"),
   transactionCount: document.querySelector("#transactionCount"),
+  dateModeFilters: [...document.querySelectorAll("input[name='dateMode']")],
   monthFilter: document.querySelector("#monthFilter"),
+  rangeSelectionButton: document.querySelector("#rangeSelectionButton"),
+  dateRangeDialog: document.querySelector("#dateRangeDialog"),
+  closeRangeDialogButton: document.querySelector("#closeRangeDialogButton"),
+  cancelRangeDialogButton: document.querySelector("#cancelRangeDialogButton"),
+  applyRangeDialogButton: document.querySelector("#applyRangeDialogButton"),
+  rangePresetFilter: document.querySelector("#rangePresetFilter"),
+  rangePresetButtons: [...document.querySelectorAll("[data-range-preset]")],
+  rangeSelectionText: document.querySelector("#rangeSelectionText"),
+  customDateRangeFilter: document.querySelector("#customDateRangeFilter"),
+  customDateRangeWrap: document.querySelector("#customDateRangeWrap"),
   searchFilter: document.querySelector("#searchFilter"),
   typeFilter: document.querySelector("#typeFilter"),
   actualTypeFilter: document.querySelector("#actualTypeFilter"),
@@ -40,6 +69,7 @@ const elements = {
   resetButton: document.querySelector("#resetButton"),
   tabs: [...document.querySelectorAll("[data-tab]")],
   tabPanels: [...document.querySelectorAll("[data-panel]")],
+  sortButtons: [...document.querySelectorAll("[data-sort]")],
 };
 
 for (const tab of elements.tabs) {
@@ -53,7 +83,25 @@ elements.resetButton.addEventListener("click", () => {
     sync("reset", 6);
   }
 });
+for (const dateModeFilter of elements.dateModeFilters) {
+  dateModeFilter.addEventListener("change", () => {
+    updateDateFilterVisibility();
+    renderTransactions();
+  });
+}
 elements.monthFilter.addEventListener("change", renderTransactions);
+elements.rangeSelectionButton.addEventListener("click", openRangeDialog);
+elements.closeRangeDialogButton.addEventListener("click", closeRangeDialog);
+elements.cancelRangeDialogButton.addEventListener("click", closeRangeDialog);
+elements.applyRangeDialogButton.addEventListener("click", applyRangeDialog);
+elements.dateRangeDialog.addEventListener("click", (event) => {
+  if (event.target === elements.dateRangeDialog) {
+    closeRangeDialog();
+  }
+});
+for (const rangePresetButton of elements.rangePresetButtons) {
+  rangePresetButton.addEventListener("click", () => chooseRangePreset(rangePresetButton.dataset.rangePreset));
+}
 elements.searchFilter.addEventListener("input", renderTransactions);
 elements.typeFilter.addEventListener("change", renderTransactions);
 elements.actualTypeFilter.addEventListener("change", renderTransactions);
@@ -61,8 +109,13 @@ elements.categoryFilter.addEventListener("change", renderTransactions);
 elements.minAmountFilter.addEventListener("input", renderTransactions);
 elements.maxAmountFilter.addEventListener("input", renderTransactions);
 elements.clearFiltersButton.addEventListener("click", clearTransactionFilters);
+for (const sortButton of elements.sortButtons) {
+  sortButton.addEventListener("click", () => updateTransactionSort(sortButton.dataset.sort));
+}
 
 await refresh();
+setDefaultDateRange();
+updateDateFilterVisibility();
 setInterval(refreshStatus, 3000);
 
 async function refresh() {
@@ -276,15 +329,25 @@ function renderCategoryFilter() {
 }
 
 function renderTransactions() {
-  const transactions = applyTransactionFilters(dashboard.transactions, {
-    month: elements.monthFilter.value,
-    query: elements.searchFilter.value,
-    type: elements.typeFilter.value,
-    actualType: elements.actualTypeFilter.value,
-    category: elements.categoryFilter.value,
-    minAmount: elements.minAmountFilter.value,
-    maxAmount: elements.maxAmountFilter.value,
-  });
+  updateDateFilterSummary();
+  const transactions = sortTransactions(
+    applyTransactionFilters(
+      dashboard.transactions,
+      {
+        dateMode: getDateMode(),
+        month: elements.monthFilter.value,
+        rangePreset: elements.rangePresetFilter.value,
+        customDateRange: elements.customDateRangeFilter.value,
+        query: elements.searchFilter.value,
+        type: elements.typeFilter.value,
+        actualType: elements.actualTypeFilter.value,
+        category: elements.categoryFilter.value,
+        minAmount: elements.minAmountFilter.value,
+        maxAmount: elements.maxAmountFilter.value,
+      },
+    ),
+    transactionSort,
+  );
 
   const visibleTransactions = transactions.slice(0, 500);
   elements.transactionCount.textContent =
@@ -306,17 +369,128 @@ function renderTransactions() {
     `;
     elements.transactions.append(row);
   }
+
+  renderSortHeaders();
 }
 
 function clearTransactionFilters() {
+  document.querySelector("input[name='dateMode'][value='month']").checked = true;
   elements.monthFilter.value = "";
+  elements.rangePresetFilter.value = "3m";
+  setDefaultDateRange();
   elements.searchFilter.value = "";
   elements.typeFilter.value = "";
   elements.actualTypeFilter.value = "";
   elements.categoryFilter.value = "";
   elements.minAmountFilter.value = "";
   elements.maxAmountFilter.value = "";
+  updateDateFilterVisibility();
   renderTransactions();
+}
+
+function getDateMode() {
+  return elements.dateModeFilters.find((filter) => filter.checked)?.value || "month";
+}
+
+function setDefaultDateRange() {
+  elements.rangePresetFilter.value = elements.rangePresetFilter.value || "3m";
+  elements.customDateRangeFilter.value = formatDisplayDateRange(getPresetDateRange("3m"));
+  pendingRangePreset = elements.rangePresetFilter.value;
+  pendingCustomDateRange = elements.customDateRangeFilter.value;
+  updateRangeSelectionText();
+}
+
+function updateDateFilterVisibility() {
+  const rangeMode = getDateMode() === "range";
+  elements.monthFilter.hidden = rangeMode;
+  elements.rangeSelectionButton.hidden = !rangeMode;
+  updateRangeSelectionText();
+}
+
+function openRangeDialog() {
+  pendingRangePreset = elements.rangePresetFilter.value || "3m";
+  pendingCustomDateRange = elements.customDateRangeFilter.value;
+  updateRangeDialogState();
+  elements.dateRangeDialog.showModal();
+  if (pendingRangePreset === "custom") {
+    elements.customDateRangeFilter.focus();
+  }
+}
+
+function closeRangeDialog() {
+  elements.dateRangeDialog.close();
+}
+
+function chooseRangePreset(preset) {
+  pendingRangePreset = preset;
+  updateRangeDialogState();
+}
+
+function applyRangeDialog() {
+  elements.rangePresetFilter.value = pendingRangePreset;
+  if (pendingRangePreset !== "custom") {
+    elements.customDateRangeFilter.value = formatDisplayDateRange(getPresetDateRange(pendingRangePreset));
+  }
+  pendingCustomDateRange = elements.customDateRangeFilter.value;
+  closeRangeDialog();
+  updateDateFilterVisibility();
+  updateRangeSelectionText();
+  renderTransactions();
+}
+
+function updateRangeDialogState() {
+  for (const button of elements.rangePresetButtons) {
+    button.classList.toggle("active", button.dataset.rangePreset === pendingRangePreset);
+  }
+
+  elements.customDateRangeWrap.hidden = pendingRangePreset !== "custom";
+  if (pendingRangePreset === "custom") {
+    elements.customDateRangeFilter.value = pendingCustomDateRange || elements.customDateRangeFilter.value;
+  }
+}
+
+function updateDateFilterSummary() {
+  updateRangeSelectionText();
+}
+
+function updateRangeSelectionText() {
+  elements.rangeSelectionText.textContent = getRangeLabel();
+  elements.rangeSelectionButton.title = getRangeDetail();
+}
+
+function getRangeLabel() {
+  const preset = elements.rangePresetFilter.value || "3m";
+  if (preset === "custom") {
+    return elements.customDateRangeFilter.value || "Custom dates";
+  }
+
+  return rangePresetLabels[preset];
+}
+
+function getRangeDetail() {
+  const preset = elements.rangePresetFilter.value || "3m";
+  if (preset === "custom") {
+    return elements.customDateRangeFilter.value || "Custom dates";
+  }
+
+  return `${rangePresetLabels[preset]} · ${formatDisplayDateRange(getPresetDateRange(preset))}`;
+}
+
+function updateTransactionSort(key) {
+  transactionSort =
+    transactionSort.key === key
+      ? { key, direction: transactionSort.direction === "asc" ? "desc" : "asc" }
+      : { key, direction: key === "amount" ? "desc" : "asc" };
+  renderTransactions();
+}
+
+function renderSortHeaders() {
+  for (const sortButton of elements.sortButtons) {
+    const active = sortButton.dataset.sort === transactionSort.key;
+    const direction = active ? transactionSort.direction : "none";
+    sortButton.closest("th").setAttribute("aria-sort", active ? (direction === "asc" ? "ascending" : "descending") : "none");
+    sortButton.querySelector(".sort-indicator").textContent = active ? (direction === "asc" ? "▲" : "▼") : "↕";
+  }
 }
 
 function setButtonsDisabled(disabled) {
