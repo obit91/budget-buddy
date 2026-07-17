@@ -5,6 +5,7 @@ import {
   isAllowedOrigin,
   validateSyncRequest,
 } from "../src/server.js";
+import { validateExclusionRequest } from "../src/exclusions.js";
 
 test("API host and origin checks allow only loopback callers", () => {
   assert.equal(isAllowedHost("localhost:3333"), true);
@@ -32,4 +33,30 @@ test("sync requests validate mode and clamp month counts", () => {
   assert.deepEqual(validateSyncRequest({}), { mode: "recent", months: 2 });
 
   assert.throws(() => validateSyncRequest({ mode: "unsafe" }), /Invalid sync mode/);
+});
+
+test("POST /api/exclusions requests validate type, value, and flag", () => {
+  assert.deepEqual(validateExclusionRequest({ type: "merchant", value: "Wolt", excluded: true }), {
+    type: "merchant",
+    value: "Wolt",
+    excluded: true,
+  });
+  assert.deepEqual(validateExclusionRequest({ type: "category", value: "  Dining  " }), {
+    type: "category",
+    value: "Dining",
+    excluded: true,
+  });
+  assert.deepEqual(validateExclusionRequest({ type: "transaction", value: "txn-1", excluded: false }), {
+    type: "transaction",
+    value: "txn-1",
+    excluded: false,
+  });
+
+  assert.throws(() => validateExclusionRequest({ type: "account", value: "x" }), /Invalid exclusion type/);
+  assert.throws(() => validateExclusionRequest({ type: "merchant", value: "   " }), /value is required/);
+  assert.throws(() => validateExclusionRequest({ type: "merchant" }), /value is required/);
+  assert.throws(
+    () => validateExclusionRequest({ type: "merchant", value: "Wolt", excluded: "yes" }),
+    /must be a boolean/,
+  );
 });

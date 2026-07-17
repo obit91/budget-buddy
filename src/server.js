@@ -12,6 +12,12 @@ import {
   writeCache,
 } from "./cache.js";
 import { buildDashboard } from "./insights.js";
+import {
+  applyExclusionChange,
+  readExclusions,
+  validateExclusionRequest,
+  writeExclusions,
+} from "./exclusions.js";
 import { getBudget, getTransactions } from "./riseupMcpClient.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -73,8 +79,19 @@ async function handleApi(request, response, url) {
   }
 
   if (request.method === "GET" && url.pathname === "/api/dashboard") {
+    const [cache, exclusions] = await Promise.all([readCache(), readExclusions()]);
+    sendJson(response, 200, buildDashboard(cache, exclusions));
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/exclusions") {
+    const body = await readJsonBody(request);
+    const change = validateExclusionRequest(body);
+    const currentExclusions = await readExclusions();
+    const nextExclusions = applyExclusionChange(currentExclusions, change);
+    const savedExclusions = await writeExclusions(nextExclusions);
     const cache = await readCache();
-    sendJson(response, 200, buildDashboard(cache));
+    sendJson(response, 200, buildDashboard(cache, savedExclusions));
     return;
   }
 
@@ -144,6 +161,7 @@ async function syncCache({ mode, months }) {
     }
 
     const savedCache = await writeCache(cache);
+    const exclusions = await readExclusions();
     syncState = {
       running: false,
       mode: "idle",
@@ -156,7 +174,7 @@ async function syncCache({ mode, months }) {
       ok: true,
       sync: syncState,
       months: targetMonths,
-      dashboard: buildDashboard(savedCache),
+      dashboard: buildDashboard(savedCache, exclusions),
     };
   } catch (error) {
     console.error(error);

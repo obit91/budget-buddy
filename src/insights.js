@@ -1,16 +1,56 @@
-export function buildDashboard(cache) {
+import {
+  createEmptyExclusions,
+  getExclusionReason,
+  isTransactionExcluded,
+  normalizeExclusions,
+} from "./exclusions.js";
+
+export function buildDashboard(cache, exclusions = createEmptyExclusions()) {
+  const rules = normalizeExclusions(exclusions);
   const months = Object.keys(cache.months).sort().reverse();
   const rawTransactions = months.flatMap((month) =>
     normalizeTransactions(cache.months[month]?.transactions, month),
   );
-  const transactions = excludeCreditCardPaymentTransactions(rawTransactions);
-  const expenseTransactions = transactions.filter((transaction) => !transaction.isIncome);
-  const incomeTransactions = transactions.filter((transaction) => transaction.isIncome);
+
+  // visibleTransactions: every cached transaction minus the credit-card-payment
+  // artifacts. These still appear in the Transactions tab and Breakdown lists,
+  // annotated with their user-exclusion state.
+  const visibleTransactions = excludeCreditCardPaymentTransactions(rawTransactions).map(
+    (transaction) => {
+      const excludedReason = getExclusionReason(transaction, rules);
+      return {
+        ...transaction,
+        excluded: excludedReason !== null,
+        excludedReason,
+      };
+    },
+  );
+
+  // includedTransactions: the visible transactions that are NOT user-excluded.
+  // Only these feed cash-flow (summary), monthly trends, and insights.
+  const includedTransactions = visibleTransactions.filter((transaction) => !transaction.excluded);
+  const expenseTransactions = includedTransactions.filter((transaction) => !transaction.isIncome);
+  const incomeTransactions = includedTransactions.filter((transaction) => transaction.isIncome);
   const totalExpenses = sum(expenseTransactions.map((transaction) => transaction.amount));
   const totalIncome = sum(incomeTransactions.map((transaction) => transaction.amount));
   const categoryTotals = groupTotals(expenseTransactions, "categoryLabel");
   const merchantTotals = groupTotals(expenseTransactions, "businessName");
-  const monthly = buildMonthlySummary(months, cache);
+
+  // Breakdown rank lists are built from ALL visible expenses (including
+  // user-excluded ones) so excluded items still show, flagged for the UI.
+  const visibleExpenseTransactions = visibleTransactions.filter(
+    (transaction) => !transaction.isIncome,
+  );
+  const categories = annotateRankItems(
+    groupTotals(visibleExpenseTransactions, "categoryLabel"),
+    rules.categories,
+  ).slice(0, 12);
+  const merchants = annotateRankItems(
+    groupTotals(visibleExpenseTransactions, "businessName"),
+    rules.merchants,
+  ).slice(0, 12);
+
+  const monthly = buildMonthlySummary(months, cache, rules);
   const envelopeInsights = buildEnvelopeInsights(months, cache);
   const topCategory = categoryTotals[0] || null;
   const topMerchant = merchantTotals[0] || null;
@@ -25,7 +65,7 @@ export function buildDashboard(cache) {
       totalIncome,
       totalExpenses,
       netCashflow: totalIncome - totalExpenses,
-      transactionCount: transactions.length,
+      transactionCount: includedTransactions.length,
       averageMonthlyExpense: months.length ? totalExpenses / months.length : 0,
       topCategory,
       topMerchant,
@@ -36,11 +76,23 @@ export function buildDashboard(cache) {
       ...envelopeInsights,
       ...buildFixedVariableInsights(expenseTransactions),
     ].slice(0, 10),
-    categories: categoryTotals.slice(0, 12),
-    merchants: merchantTotals.slice(0, 12),
+    categories,
+    merchants,
     monthly,
-    transactions: transactions.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate)),
+    exclusions: rules,
+    transactions: visibleTransactions.sort((a, b) =>
+      b.transactionDate.localeCompare(a.transactionDate),
+    ),
   };
+}
+
+function annotateRankItems(rankItems, excludedNames) {
+  const excludedSet = new Set(excludedNames);
+
+  return rankItems.map((item) => ({
+    ...item,
+    excluded: excludedSet.has(item.name),
+  }));
 }
 
 function normalizeTransactions(rawTransactions = [], fallbackMonth) {
@@ -73,12 +125,12 @@ function normalizeTransactions(rawTransactions = [], fallbackMonth) {
   });
 }
 
-function buildMonthlySummary(months, cache) {
+function buildMonthlySummary(months, cache, rules = createEmptyExclusions()) {
   return months
     .map((month) => {
       const transactions = excludeCreditCardPaymentTransactions(
         normalizeTransactions(cache.months[month]?.transactions, month),
-      );
+      ).filter((transaction) => !isTransactionExcluded(transaction, rules));
       const expenses = transactions.filter((transaction) => !transaction.isIncome);
       const income = transactions.filter((transaction) => transaction.isIncome);
 
