@@ -69,6 +69,8 @@
           </article>
         </section>
 
+        <p id="exclusionSummary" class="exclusion-summary" role="status" hidden></p>
+
         <section class="panel feature-panel">
           <div class="panel-heading">
             <div>
@@ -236,6 +238,7 @@
                       Amount <span class="sort-indicator" aria-hidden="true">↕</span>
                     </button>
                   </th>
+                  <th class="cashflow-col" scope="col">In cash flow</th>
                 </tr>
               </thead>
               <tbody id="transactions"></tbody>
@@ -312,6 +315,8 @@
         </div>
       </form>
     </dialog>
+
+    <div id="toast" class="toast" role="alert" aria-live="assertive" hidden></div>
 
     <script src="/app.js" type="module"></script>
   </body>

@@ -5,6 +5,7 @@ import {
   getTransactionCategories,
   sortTransactions,
 } from "./transactionFilters.js";
+import { countExclusions, formatExclusionSummary } from "./exclusions.js";
 
 const shekel = new Intl.NumberFormat("he-IL", {
   style: "currency",
@@ -19,6 +20,8 @@ let dashboard = {
 let transactionSort = { key: "date", direction: "desc" };
 let pendingRangePreset = "3m";
 let pendingCustomDateRange = "";
+const pendingExclusions = new Set();
+let toastTimer = null;
 
 const rangePresetLabels = {
   "1d": "1 day back",
@@ -39,6 +42,8 @@ const elements = {
   netCashflow: document.querySelector("#netCashflow"),
   monthCount: document.querySelector("#monthCount"),
   transactionSummary: document.querySelector("#transactionSummary"),
+  exclusionSummary: document.querySelector("#exclusionSummary"),
+  toast: document.querySelector("#toast"),
   insights: document.querySelector("#insights"),
   categories: document.querySelector("#categories"),
   merchants: document.querySelector("#merchants"),
@@ -111,6 +116,9 @@ elements.maxAmountFilter.addEventListener("input", renderTransactions);
 elements.clearFiltersButton.addEventListener("click", clearTransactionFilters);
 for (const sortButton of elements.sortButtons) {
   sortButton.addEventListener("click", () => updateTransactionSort(sortButton.dataset.sort));
+}
+for (const exclusionContainer of [elements.transactions, elements.categories, elements.merchants]) {
+  exclusionContainer.addEventListener("change", onExclusionToggleChange);
 }
 
 await refresh();
@@ -192,12 +200,19 @@ function renderDashboard() {
 
   renderAnalysisContext();
   renderInsights();
-  renderRankList(elements.categories, dashboard.categories);
-  renderRankList(elements.merchants, dashboard.merchants);
+  renderRankList(elements.categories, dashboard.categories, "category");
+  renderRankList(elements.merchants, dashboard.merchants, "merchant");
   renderMonthlyTrends();
   renderMonthFilter();
   renderCategoryFilter();
   renderTransactions();
+  updateExclusionSummary();
+}
+
+function updateExclusionSummary() {
+  const summary = formatExclusionSummary(countExclusions(dashboard.exclusions));
+  elements.exclusionSummary.textContent = summary;
+  elements.exclusionSummary.hidden = summary === "";
 }
 
 function renderAnalysisContext() {
@@ -231,7 +246,7 @@ function renderInsights() {
   }
 }
 
-function renderRankList(container, rows) {
+function renderRankList(container, rows, type) {
   container.innerHTML = "";
 
   if (rows.length === 0) {
@@ -243,11 +258,24 @@ function renderRankList(container, rows) {
 
   for (const row of rows) {
     const width = Math.max(3, Math.round((row.total / largest) * 100));
+    const excluded = Boolean(row.excluded);
     const item = document.createElement("div");
     item.className = "rank-item";
+    if (excluded) {
+      item.classList.add("is-excluded");
+    }
     item.innerHTML = `
-      <span>${escapeHtml(row.name)} · ${row.count} transactions</span>
+      <div class="rank-item__label">
+        <span>${escapeHtml(row.name)} · ${row.count} transactions</span>
+        ${excluded ? excludedChipMarkup() : ""}
+      </div>
       <strong>${shekel.format(row.total)}</strong>
+      ${exclusionToggleMarkup({
+        type,
+        value: row.name,
+        excluded,
+        label: `Include ${row.name} in cash-flow totals`,
+      })}
       <div class="rank-bar" aria-hidden="true"><span style="width: ${width}%"></span></div>
     `;
     container.append(item);
@@ -360,12 +388,27 @@ function renderTransactions() {
     const row = document.createElement("tr");
     const amountClass = transaction.isIncome ? "income" : "expense";
     const sign = transaction.isIncome ? "" : "-";
+    const excluded = Boolean(transaction.excluded);
+    if (excluded) {
+      row.classList.add("is-excluded");
+    }
     row.innerHTML = `
       <td>${escapeHtml(transaction.transactionDate)}</td>
       <td>${escapeHtml(transaction.businessName)}</td>
       <td>${escapeHtml(transaction.categoryLabel)}</td>
       <td>${escapeHtml(transaction.actualType || "variable")}</td>
       <td class="amount ${amountClass}">${sign}${shekel.format(transaction.amount)}</td>
+      <td class="cashflow-cell">
+        <div class="cashflow-control">
+          ${exclusionToggleMarkup({
+            type: "transaction",
+            value: transaction.id,
+            excluded,
+            label: `Include ${transaction.businessName} on ${transaction.transactionDate} in cash-flow totals`,
+          })}
+          ${excluded ? excludedChipMarkup() : ""}
+        </div>
+      </td>
     `;
     elements.transactions.append(row);
   }
@@ -509,6 +552,80 @@ function activateTab(tabName) {
   for (const panel of elements.tabPanels) {
     panel.classList.toggle("active", panel.dataset.panel === tabName);
   }
+}
+
+function onExclusionToggleChange(event) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || !input.classList.contains("exclusion-toggle")) {
+    return;
+  }
+
+  void handleExclusionToggle(input.dataset.exclusionType, input.dataset.exclusionValue, input);
+}
+
+async function handleExclusionToggle(type, value, input) {
+  const key = `${type}:${value}`;
+  if (pendingExclusions.has(key)) {
+    return;
+  }
+
+  const excluded = !input.checked;
+  pendingExclusions.add(key);
+  input.disabled = true;
+
+  try {
+    const nextDashboard = await fetchJson("/api/exclusions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, value, excluded }),
+    });
+    dashboard = nextDashboard;
+    pendingExclusions.delete(key);
+    renderDashboard();
+  } catch (error) {
+    pendingExclusions.delete(key);
+    input.checked = !input.checked;
+    input.disabled = false;
+    showToast(error.message || "Could not update cash-flow exclusions.");
+  }
+}
+
+function exclusionToggleMarkup({ type, value, excluded, label }) {
+  const disabled = pendingExclusions.has(`${type}:${value}`) ? " disabled" : "";
+  const checked = excluded ? "" : " checked";
+
+  return `
+    <label class="switch">
+      <input
+        type="checkbox"
+        class="exclusion-toggle"
+        role="switch"
+        data-exclusion-type="${escapeHtml(type)}"
+        data-exclusion-value="${escapeHtml(value)}"
+        aria-label="${escapeHtml(label)}"${checked}${disabled}
+      />
+      <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+    </label>
+  `;
+}
+
+function excludedChipMarkup() {
+  return `<span class="excluded-chip">Excluded</span>`;
+}
+
+function showToast(message) {
+  elements.toast.textContent = message;
+  elements.toast.hidden = false;
+  elements.toast.classList.add("visible");
+
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+
+  toastTimer = setTimeout(() => {
+    elements.toast.classList.remove("visible");
+    elements.toast.hidden = true;
+  }, 5000);
 }
 
 async function fetchJson(url, options) {
