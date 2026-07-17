@@ -530,6 +530,52 @@ button:disabled {
   max-width: 820px;
 }
 
+.date-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.date-mode label,
+.custom-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.date-mode input {
+  min-width: 0;
+}
+
+.advanced-filters {
+  flex-basis: 100%;
+  border: 1px solid rgba(31, 77, 122, 0.12);
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: rgba(231, 238, 247, 0.55);
+}
+
+.advanced-filters summary {
+  color: var(--blue);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.advanced-filter-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 .filters input,
 .filters select {
   min-width: 150px;
@@ -588,6 +634,29 @@ th {
   font-size: 0.78rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.sort-button.amount {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.sort-indicator {
+  color: var(--gold);
+  font-size: 0.72rem;
 }
 
 .amount {

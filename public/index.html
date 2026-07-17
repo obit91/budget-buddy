@@ -123,9 +123,42 @@
               <p id="transactionCount" class="result-count">0 transactions</p>
             </div>
             <div class="filters" aria-label="Transaction filters">
+              <fieldset class="date-mode" aria-label="Date filter mode">
+                <label>
+                  <input type="radio" name="dateMode" value="month" checked />
+                  Specific month
+                </label>
+                <label>
+                  <input type="radio" name="dateMode" value="range" />
+                  Range
+                </label>
+              </fieldset>
               <select id="monthFilter" aria-label="Filter by month">
                 <option value="">All months</option>
               </select>
+              <details id="advancedDateFilters" class="advanced-filters" hidden>
+                <summary>Advanced date range</summary>
+                <div class="advanced-filter-grid">
+                  <select id="rangePresetFilter" aria-label="Date range preset">
+                    <option value="1d">1 day back</option>
+                    <option value="1w">1 week back</option>
+                    <option value="1m">1 month back</option>
+                    <option value="3m" selected>3 months back</option>
+                    <option value="6m">6 months back</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                  <label id="customDateRangeWrap" class="custom-date-range" hidden>
+                    <span>Custom range</span>
+                    <input
+                      id="customDateRangeFilter"
+                      type="text"
+                      inputmode="numeric"
+                      placeholder="dd.mm.yyyy to dd.mm.yyyy"
+                      aria-label="Custom date range"
+                    />
+                  </label>
+                </div>
+              </details>
               <select id="typeFilter" aria-label="Filter by transaction type">
                 <option value="">All transactions</option>
                 <option value="income">Income</option>
@@ -149,11 +182,31 @@
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Merchant</th>
-                  <th>Category</th>
-                  <th>Type</th>
-                  <th class="amount">Amount</th>
+                  <th aria-sort="descending">
+                    <button type="button" class="sort-button" data-sort="date">
+                      Date <span class="sort-indicator" aria-hidden="true">▼</span>
+                    </button>
+                  </th>
+                  <th aria-sort="none">
+                    <button type="button" class="sort-button" data-sort="merchant">
+                      Merchant <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th aria-sort="none">
+                    <button type="button" class="sort-button" data-sort="category">
+                      Category <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th aria-sort="none">
+                    <button type="button" class="sort-button" data-sort="type">
+                      Type <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
+                  <th class="amount" aria-sort="none">
+                    <button type="button" class="sort-button amount" data-sort="amount">
+                      Amount <span class="sort-indicator" aria-hidden="true">↕</span>
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody id="transactions"></tbody>
