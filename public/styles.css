@@ -589,7 +589,7 @@ button:disabled {
 }
 
 .date-mode-option strong,
-.date-selection-card strong {
+.range-selection-button strong {
   color: var(--text);
 }
 
@@ -601,51 +601,44 @@ button:disabled {
 .date-selection-card {
   display: grid;
   gap: 10px;
-  min-height: 170px;
+  align-content: start;
+  min-height: 132px;
   border: 1px solid rgba(23, 32, 51, 0.08);
   border-radius: 18px;
   padding: 14px;
   background: rgba(255, 250, 240, 0.78);
 }
 
-.date-selection-card > strong {
+.range-selection-button {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-height: 82px;
+  border: 1px solid rgba(31, 77, 122, 0.14);
+  border-radius: 18px;
+  padding: 14px;
+  background: linear-gradient(135deg, rgba(246, 234, 209, 0.96), rgba(231, 238, 247, 0.9));
+  color: var(--text);
+  text-align: left;
+  box-shadow: none;
+}
+
+.range-selection-button:hover {
+  border-color: rgba(185, 139, 47, 0.48);
+  transform: translateY(-1px);
+}
+
+.range-selection-button strong {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.25rem;
   font-weight: 500;
   letter-spacing: -0.02em;
 }
 
-.advanced-filters {
-  min-height: 76px;
-  border: 1px solid rgba(31, 77, 122, 0.12);
-  border-radius: 16px;
-  padding: 9px 11px;
-  background: rgba(231, 238, 247, 0.55);
-}
-
-.advanced-filters.inactive {
-  opacity: 0.56;
-}
-
-.advanced-filters summary {
-  color: var(--blue);
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.range-preview {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
+.range-selection-button small {
   color: var(--muted);
   font-size: 0.9rem;
   font-weight: 800;
-}
-
-.range-preview button {
-  flex: 0 0 auto;
 }
 
 .filters input,

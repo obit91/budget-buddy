@@ -45,11 +45,9 @@ const elements = {
   monthlyTrends: document.querySelector("#monthlyTrends"),
   transactions: document.querySelector("#transactions"),
   transactionCount: document.querySelector("#transactionCount"),
-  dateFilterSummary: document.querySelector("#dateFilterSummary"),
   dateModeFilters: [...document.querySelectorAll("input[name='dateMode']")],
   monthFilter: document.querySelector("#monthFilter"),
-  advancedDateFilters: document.querySelector("#advancedDateFilters"),
-  openRangeDialogButton: document.querySelector("#openRangeDialogButton"),
+  rangeSelectionButton: document.querySelector("#rangeSelectionButton"),
   dateRangeDialog: document.querySelector("#dateRangeDialog"),
   closeRangeDialogButton: document.querySelector("#closeRangeDialogButton"),
   cancelRangeDialogButton: document.querySelector("#cancelRangeDialogButton"),
@@ -92,7 +90,7 @@ for (const dateModeFilter of elements.dateModeFilters) {
   });
 }
 elements.monthFilter.addEventListener("change", renderTransactions);
-elements.openRangeDialogButton.addEventListener("click", openRangeDialog);
+elements.rangeSelectionButton.addEventListener("click", openRangeDialog);
 elements.closeRangeDialogButton.addEventListener("click", closeRangeDialog);
 elements.cancelRangeDialogButton.addEventListener("click", closeRangeDialog);
 elements.applyRangeDialogButton.addEventListener("click", applyRangeDialog);
@@ -404,10 +402,9 @@ function setDefaultDateRange() {
 
 function updateDateFilterVisibility() {
   const rangeMode = getDateMode() === "range";
-  elements.monthFilter.disabled = rangeMode;
-  elements.openRangeDialogButton.disabled = !rangeMode;
-  elements.advancedDateFilters.classList.toggle("inactive", !rangeMode);
-  updateDateFilterSummary();
+  elements.monthFilter.hidden = rangeMode;
+  elements.rangeSelectionButton.hidden = !rangeMode;
+  updateRangeSelectionText();
 }
 
 function openRangeDialog() {
@@ -453,15 +450,7 @@ function updateRangeDialogState() {
 }
 
 function updateDateFilterSummary() {
-  if (getDateMode() === "range") {
-    elements.dateFilterSummary.textContent = getRangeSummary();
-    updateRangeSelectionText();
-    return;
-  }
-
-  elements.dateFilterSummary.textContent = elements.monthFilter.value
-    ? formatMonthLabel(elements.monthFilter.value)
-    : "All cached months";
+  updateRangeSelectionText();
 }
 
 function updateRangeSelectionText() {

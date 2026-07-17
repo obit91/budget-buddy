@@ -143,19 +143,13 @@
                 </fieldset>
                 <div class="date-selection-card">
                   <span class="filter-label">Selected period</span>
-                  <strong id="dateFilterSummary">All cached months</strong>
                   <select id="monthFilter" aria-label="Filter by month">
                     <option value="">All months</option>
                   </select>
-                  <details id="advancedDateFilters" class="advanced-filters">
-                    <summary>Advanced date range</summary>
-                    <div class="range-preview">
-                      <span id="rangeSelectionText">3 months back</span>
-                      <button id="openRangeDialogButton" type="button" class="secondary">
-                        Choose range
-                      </button>
-                    </div>
-                  </details>
+                  <button id="rangeSelectionButton" type="button" class="range-selection-button" hidden>
+                    <strong id="rangeSelectionText">3 months back</strong>
+                    <small>Click to configure</small>
+                  </button>
                   <input id="rangePresetFilter" type="hidden" value="3m" />
                 </div>
               </section>
