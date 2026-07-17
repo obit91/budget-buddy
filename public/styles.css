@@ -903,9 +903,12 @@ tr:last-child td {
 
 th {
   color: var(--muted);
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 
 .sort-button {
@@ -919,6 +922,12 @@ th {
   letter-spacing: inherit;
   text-transform: inherit;
   cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.sort-button:hover,
+.sort-button:focus-visible {
+  color: var(--blue);
 }
 
 .sort-button.amount {
@@ -928,7 +937,20 @@ th {
 
 .sort-indicator {
   color: var(--gold);
-  font-size: 0.72rem;
+  font-size: 0.64rem;
+  opacity: 0.85;
+  transition: color 160ms ease, opacity 160ms ease;
+}
+
+th[aria-sort="none"] .sort-indicator {
+  color: var(--muted);
+  opacity: 0.4;
+}
+
+.sort-button:hover .sort-indicator,
+.sort-button:focus-visible .sort-indicator {
+  color: var(--gold);
+  opacity: 1;
 }
 
 .amount {
