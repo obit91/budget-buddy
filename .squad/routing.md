@@ -7,6 +7,7 @@ How to decide who handles what.
 | Work Type | Route To | Examples |
 |-----------|----------|----------|
 | Product direction, architecture, scope | Danny | Define MVP, decide local-vs-cloud boundaries, evaluate architecture trade-offs |
+| Frontend, UI, visual design | Saul | Dashboard look and feel, layout, component styling, filters/tables/modals, accessibility |
 | RiseUp MCP integration, backend flows | Rusty | Connect to the RiseUp MCP server, model tool calls, handle cash-flow data retrieval |
 | AI financial insight design | Livingston | Month-over-month cash-flow analysis, prompt strategy, insight summaries, categorization logic |
 | Privacy, security, OSS risk | Linus | Financial-data handling, consent flows, secrets, auth, threat modeling, license/readiness review |

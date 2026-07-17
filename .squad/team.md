@@ -17,6 +17,7 @@
 | Livingston | AI Cash-Flow Analyst | .squad/agents/livingston/charter.md | 📊 Data/AI |
 | Linus | Privacy & Security Reviewer | .squad/agents/linus/charter.md | 🔒 Security |
 | Basher | QA & DevEx Engineer | .squad/agents/basher/charter.md | 🧪 Quality |
+| Saul | Frontend & Design Engineer | .squad/agents/saul/charter.md | ⚛️ Frontend |
 | Scribe | Session Logger | .squad/agents/scribe/charter.md | 📋 Scribe |
 | Ralph | Work Monitor | .squad/agents/ralph/charter.md | 🔄 Monitor |
 | Rai | RAI Reviewer | .squad/agents/Rai/charter.md | 🛡️ RAI |
