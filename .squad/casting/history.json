@@ -1,0 +1,22 @@
+{
+  "universe_usage_history": [
+    {
+      "universe": "Ocean's Eleven",
+      "assignment_id": "budget-buddy-2026-07-17",
+      "used_at": "2026-07-17T22:33:05.493+03:00"
+    }
+  ],
+  "assignment_cast_snapshots": {
+    "budget-buddy-2026-07-17": {
+      "universe": "Ocean's Eleven",
+      "agents": {
+        "product-architecture-lead": "Danny",
+        "mcp-integration-engineer": "Rusty",
+        "ai-cash-flow-analyst": "Livingston",
+        "privacy-security-reviewer": "Linus",
+        "qa-devex-engineer": "Basher"
+      },
+      "created_at": "2026-07-17T22:33:05.493+03:00"
+    }
+  }
+}

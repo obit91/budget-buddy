@@ -1,0 +1,39 @@
+{
+  "agents": {
+    "product-architecture-lead": {
+      "persistent_name": "Danny",
+      "universe": "Ocean's Eleven",
+      "created_at": "2026-07-17T22:33:05.493+03:00",
+      "legacy_named": false,
+      "status": "active"
+    },
+    "mcp-integration-engineer": {
+      "persistent_name": "Rusty",
+      "universe": "Ocean's Eleven",
+      "created_at": "2026-07-17T22:33:05.493+03:00",
+      "legacy_named": false,
+      "status": "active"
+    },
+    "ai-cash-flow-analyst": {
+      "persistent_name": "Livingston",
+      "universe": "Ocean's Eleven",
+      "created_at": "2026-07-17T22:33:05.493+03:00",
+      "legacy_named": false,
+      "status": "active"
+    },
+    "privacy-security-reviewer": {
+      "persistent_name": "Linus",
+      "universe": "Ocean's Eleven",
+      "created_at": "2026-07-17T22:33:05.493+03:00",
+      "legacy_named": false,
+      "status": "active"
+    },
+    "qa-devex-engineer": {
+      "persistent_name": "Basher",
+      "universe": "Ocean's Eleven",
+      "created_at": "2026-07-17T22:33:05.493+03:00",
+      "legacy_named": false,
+      "status": "active"
+    }
+  }
+}
