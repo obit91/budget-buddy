@@ -454,10 +454,20 @@ function updateDateFilterSummary() {
 }
 
 function updateRangeSelectionText() {
-  elements.rangeSelectionText.textContent = getRangeSummary();
+  elements.rangeSelectionText.textContent = getRangeLabel();
+  elements.rangeSelectionButton.title = getRangeDetail();
 }
 
-function getRangeSummary() {
+function getRangeLabel() {
+  const preset = elements.rangePresetFilter.value || "3m";
+  if (preset === "custom") {
+    return elements.customDateRangeFilter.value || "Custom dates";
+  }
+
+  return rangePresetLabels[preset];
+}
+
+function getRangeDetail() {
   const preset = elements.rangePresetFilter.value || "3m";
   if (preset === "custom") {
     return elements.customDateRangeFilter.value || "Custom dates";
