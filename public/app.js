@@ -14,13 +14,17 @@ let dashboard = {
 const elements = {
   syncState: document.querySelector("#syncState"),
   cacheStatus: document.querySelector("#cacheStatus"),
+  analysisPeriod: document.querySelector("#analysisPeriod"),
+  partialMonthNote: document.querySelector("#partialMonthNote"),
   totalIncome: document.querySelector("#totalIncome"),
   totalExpenses: document.querySelector("#totalExpenses"),
   netCashflow: document.querySelector("#netCashflow"),
   monthCount: document.querySelector("#monthCount"),
+  transactionSummary: document.querySelector("#transactionSummary"),
   insights: document.querySelector("#insights"),
   categories: document.querySelector("#categories"),
   merchants: document.querySelector("#merchants"),
+  monthlyTrends: document.querySelector("#monthlyTrends"),
   transactions: document.querySelector("#transactions"),
   transactionCount: document.querySelector("#transactionCount"),
   monthFilter: document.querySelector("#monthFilter"),
@@ -34,7 +38,13 @@ const elements = {
   refreshButton: document.querySelector("#refreshButton"),
   olderButton: document.querySelector("#olderButton"),
   resetButton: document.querySelector("#resetButton"),
+  tabs: [...document.querySelectorAll("[data-tab]")],
+  tabPanels: [...document.querySelectorAll("[data-panel]")],
 };
+
+for (const tab of elements.tabs) {
+  tab.addEventListener("click", () => activateTab(tab.dataset.tab));
+}
 
 elements.refreshButton.addEventListener("click", () => sync("recent", 2));
 elements.olderButton.addEventListener("click", () => sync("older", 3));
@@ -125,20 +135,35 @@ function renderDashboard() {
   elements.totalExpenses.textContent = shekel.format(dashboard.summary.totalExpenses);
   elements.netCashflow.textContent = shekel.format(dashboard.summary.netCashflow);
   elements.monthCount.textContent = dashboard.cache.monthCount;
+  elements.transactionSummary.textContent = `${dashboard.summary.transactionCount} transactions cached`;
 
+  renderAnalysisContext();
   renderInsights();
   renderRankList(elements.categories, dashboard.categories);
   renderRankList(elements.merchants, dashboard.merchants);
+  renderMonthlyTrends();
   renderMonthFilter();
   renderCategoryFilter();
   renderTransactions();
+}
+
+function renderAnalysisContext() {
+  const months = dashboard.cache.months || [];
+  elements.analysisPeriod.textContent = months.length
+    ? `${months.length} month${months.length === 1 ? "" : "s"} analyzed · ${formatMonthRange(months)}`
+    : "No months analyzed yet";
+
+  const includesCurrentMonth = months.includes(monthKey(new Date()));
+  elements.partialMonthNote.textContent = includesCurrentMonth
+    ? "Current month may be partial; data is only as current as the latest local sync."
+    : "Data is cached locally and reflects the latest synced months.";
 }
 
 function renderInsights() {
   elements.insights.innerHTML = "";
 
   if (dashboard.insights.length === 0) {
-    elements.insights.innerHTML = `<div class="insight"><strong>No insights yet</strong><p>Sync RiseUp data to see spending patterns.</p></div>`;
+    elements.insights.innerHTML = `<div class="insight"><strong>No observations yet</strong><p>Sync RiseUp data to see cash-flow observations.</p></div>`;
     return;
   }
 
@@ -161,14 +186,63 @@ function renderRankList(container, rows) {
     return;
   }
 
+  const largest = Math.max(...rows.map((row) => row.total), 1);
+
   for (const row of rows) {
+    const width = Math.max(3, Math.round((row.total / largest) * 100));
     const item = document.createElement("div");
     item.className = "rank-item";
     item.innerHTML = `
       <span>${escapeHtml(row.name)} · ${row.count} transactions</span>
       <strong>${shekel.format(row.total)}</strong>
+      <div class="rank-bar" aria-hidden="true"><span style="width: ${width}%"></span></div>
     `;
     container.append(item);
+  }
+}
+
+function renderMonthlyTrends() {
+  elements.monthlyTrends.innerHTML = "";
+  const monthly = dashboard.monthly || [];
+
+  if (monthly.length === 0) {
+    elements.monthlyTrends.innerHTML = `<p>No monthly data yet. Sync RiseUp data to build a trend view.</p>`;
+    return;
+  }
+
+  const maxValue = Math.max(...monthly.flatMap((month) => [month.income, month.expenses]), 1);
+  const currentMonth = monthKey(new Date());
+
+  for (const month of monthly) {
+    const incomeWidth = Math.max(2, Math.round((month.income / maxValue) * 100));
+    const expenseWidth = Math.max(2, Math.round((month.expenses / maxValue) * 100));
+    const net = month.income - month.expenses;
+    const netClass = net >= 0 ? "income" : "expense";
+    const partialLabel = month.month === currentMonth ? " · partial possible" : "";
+    const card = document.createElement("article");
+    card.className = "trend-card";
+    card.innerHTML = `
+      <div class="trend-month">
+        <strong>${escapeHtml(formatMonthLabel(month.month))}</strong>
+        <span class="trend-meta">${month.transactionCount} transactions${partialLabel}</span>
+      </div>
+      <div class="trend-track" aria-label="${escapeHtml(month.month)} monthly trend">
+        <div class="trend-row">
+          <span>Income</span>
+          <div class="trend-bar income"><span style="width: ${incomeWidth}%"></span></div>
+        </div>
+        <div class="trend-row">
+          <span>Expenses</span>
+          <div class="trend-bar expenses"><span style="width: ${expenseWidth}%"></span></div>
+        </div>
+      </div>
+      <div class="trend-values">
+        <span>Income <strong>${shekel.format(month.income)}</strong></span>
+        <span>Expenses <strong>${shekel.format(month.expenses)}</strong></span>
+        <span>Net <strong class="${netClass}">${shekel.format(net)}</strong></span>
+      </div>
+    `;
+    elements.monthlyTrends.append(card);
   }
 }
 
@@ -251,6 +325,18 @@ function setButtonsDisabled(disabled) {
   elements.resetButton.disabled = disabled;
 }
 
+function activateTab(tabName) {
+  for (const tab of elements.tabs) {
+    const isActive = tab.dataset.tab === tabName;
+    tab.classList.toggle("active", isActive);
+    tab.setAttribute("aria-selected", String(isActive));
+  }
+
+  for (const panel of elements.tabPanels) {
+    panel.classList.toggle("active", panel.dataset.panel === tabName);
+  }
+}
+
 async function fetchJson(url, options) {
   const response = await fetch(url, options);
   const json = await response.json();
@@ -269,4 +355,27 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+function formatMonthRange(months) {
+  const sorted = [...months].sort();
+  const first = sorted[0];
+  const last = sorted.at(-1);
+
+  return first === last ? formatMonthLabel(first) : `${formatMonthLabel(first)}–${formatMonthLabel(last)}`;
+}
+
+function formatMonthLabel(month) {
+  const [year, monthNumber] = String(month).split("-").map(Number);
+  if (!year || !monthNumber) {
+    return month;
+  }
+
+  return new Intl.DateTimeFormat("en", { month: "short", year: "numeric" }).format(
+    new Date(year, monthNumber - 1, 1),
+  );
+}
+
+function monthKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
