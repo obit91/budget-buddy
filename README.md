@@ -1,10 +1,41 @@
 # budget-buddy
 Local cash-flow planning app powered by RiseUp-compatible MCP integrations
 
+## Local website
+
+Budget Buddy includes a local-only website that reads RiseUp data through the
+RiseUp MCP server and stores a persistent cache on your machine. The first sync
+loads the latest 6 cash-flow months. Later server starts refresh only the latest
+2 months, and the UI includes buttons to load older months or hard-reset the
+transaction cache.
+
+```bash
+npm install
+npm test
+npm start
+```
+
+Then open `http://localhost:3333`.
+
+The cache is stored outside the repository at `~/.budget-buddy/cache` by
+default. Set `BUDGET_BUDDY_CACHE_DIR` if you want to use a different local cache
+directory. No RiseUp transactions are committed to git.
+
+Website features:
+
+- transaction history with month and text filters
+- top spending categories and merchants
+- local AI-style cash-flow insights such as spending sinks, trend changes,
+  fixed-vs-variable mix, and budget envelope overruns
+- cache controls for refreshing recent data, loading older months, and hard
+  reset
+
 ## RiseUp MCP access
 
 This repo is configured to expose the official RiseUp MCP server to Copilot/Squad as
-the `riseup` MCP server in `.mcp.json` and `.copilot/mcp-config.json`.
+the `riseup` MCP server in `.mcp.json` and `.copilot/mcp-config.json`. The local
+website uses the dependency installed by `npm install` rather than downloading an
+MCP package at runtime.
 
 Required local setup:
 
