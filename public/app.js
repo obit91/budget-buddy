@@ -890,7 +890,7 @@ function renderRankList(container, rows, type) {
 
 function renderMonthlyTrends() {
   elements.monthlyTrends.innerHTML = "";
-  const monthly = dashboard.monthly || [];
+  const monthly = [...(dashboard.monthly || [])].sort((a, b) => b.month.localeCompare(a.month));
 
   if (monthly.length === 0) {
     elements.monthlyTrends.innerHTML = `<p>No monthly data yet. Sync RiseUp data to build a trend view.</p>`;
