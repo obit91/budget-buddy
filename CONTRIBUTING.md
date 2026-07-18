@@ -27,6 +27,8 @@ npm start
 npm run dev
 ```
 
+Use `npm run dev` for dev-only live reload: browser pages full-refresh automatically after `src/` or `public/` changes. `npm start` and `npx .` do not enable the live-reload endpoint, watcher, or injected script.
+
 A RiseUp PAT is required for real sync. Set `RISEUP_PAT` in your environment or paste it into the in-app setup gate. Never commit real tokens, raw transactions, or exported RiseUp responses.
 
 ## Checks and tests
@@ -63,7 +65,7 @@ Use GitHub Issues for bugs, usability problems, and feature requests. Include:
 
 - What you expected to happen.
 - What actually happened.
-- OS, Node version, and command used (`npx .`, `npm start`, or `npm run dev`).
+- OS, Node version, and command used (`npx .`, `npm start`, or dev-only live-reload `npm run dev`).
 - Sanitized error messages or screenshots when useful.
 
 Do not include RiseUp PATs, raw transaction rows, account identifiers, or other personal financial details. For security-sensitive reports, follow [SECURITY.md](SECURITY.md).
