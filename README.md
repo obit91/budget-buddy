@@ -38,8 +38,10 @@ For development, these commands also work once dependencies are installed:
 
 ```bash
 npm start      # run the local server
-npm run dev    # run the local server with Node watch mode
+npm run dev    # run the local server with dev-only live reload
 ```
+
+`npm run dev` auto-refreshes the browser on `src/` or `public/` changes. It sets `BUDGET_BUDDY_LIVE_RELOAD=1`, which mounts a loopback-only SSE endpoint, watches `public/`, and injects a tiny client script; `src/` changes restart the server via Node `--watch` and reload on reconnect. This is full-page live reload, not HMR, and `npm start`/`npx .` do not enable the endpoint, watcher, or script.
 
 ## Configuration
 
