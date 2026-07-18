@@ -2,6 +2,10 @@
 
 Thanks for helping improve Budget Buddy. Keep changes small, local-first, and honest about financial-data boundaries.
 
+## Code of Conduct
+
+This project is governed by our [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold it. Please report unacceptable behavior as described there.
+
 ## Development setup
 
 1. Install Node.js 18 or newer.
