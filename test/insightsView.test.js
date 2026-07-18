@@ -148,7 +148,7 @@ test("resolveInsightModelSelection prefers persisted, then default, then first o
         defaultModel: "unknown",
         models: [
           { id: "gpt-5-mini", label: "GPT-5 Mini" },
-          { id: "gpt-5", label: "GPT-5" },
+          { id: "gpt-5.4", label: "GPT-5.4" },
         ],
       },
       "missing",

@@ -12,9 +12,8 @@ export const COPILOT_DEFAULT_MODEL = "auto";
 export const COPILOT_MODEL_OPTIONS = [
   { id: "auto", label: "Auto (Copilot picks)" },
   { id: "gpt-5-mini", label: "GPT-5 Mini (fastest quick read)" },
-  { id: "gpt-5", label: "GPT-5 (balanced depth and speed)" },
-  { id: "claude-sonnet-4.5", label: "Claude Sonnet 4.5 (stronger analysis, slower)" },
-  { id: "claude-opus-4.1", label: "Claude Opus 4.1 (most capable, slowest)" },
+  { id: "gpt-5.4", label: "GPT-5.4 (balanced depth and speed)" },
+  { id: "claude-sonnet-4.5", label: "Claude Sonnet 4.5 (strongest analysis, slower)" },
 ];
 
 export const BUILTIN_INSIGHTS_AGENTS = [
