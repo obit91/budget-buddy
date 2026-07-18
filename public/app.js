@@ -50,6 +50,7 @@ let dashboard = {
   transactions: [],
   cache: { months: [] },
 };
+let lastDashboardSignature = null;
 let transactionSort = { key: "date", direction: "desc" };
 let pendingRangePreset = "3m";
 let pendingCustomDateRange = "";
@@ -374,14 +375,23 @@ async function refresh() {
   renderDashboard();
 }
 
+function dashboardSignature(value) {
+  const cache = (value && value.cache) || {};
+  const summary = (value && value.summary) || {};
+  return `${cache.updatedAt || ""}|${cache.monthCount ?? ""}|${summary.transactionCount ?? ""}`;
+}
+
 async function refreshStatus() {
   const status = await fetchJson("/api/status");
   renderStatus(status);
 
   if (!status.sync.running) {
     const nextDashboard = await fetchJson("/api/dashboard");
-    dashboard = nextDashboard;
-    renderDashboard();
+    const nextSignature = dashboardSignature(nextDashboard);
+    if (nextSignature !== lastDashboardSignature) {
+      dashboard = nextDashboard;
+      renderDashboard();
+    }
   }
 }
 
@@ -444,6 +454,7 @@ function renderDashboard() {
   renderCategoryFilter();
   renderTransactions();
   updateExclusionSummary();
+  lastDashboardSignature = dashboardSignature(dashboard);
 }
 
 function updateExclusionSummary() {
