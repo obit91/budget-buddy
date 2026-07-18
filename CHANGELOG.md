@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Bulk reset for cash-flow exclusions ("In Cash Flow" state): reset all
+  exclusions from the Transactions tab, and reset all categories, all
+  merchants, or everything from the Breakdown tab, backed by a new
+  `POST /api/exclusions/reset` endpoint.
 - `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
 - `CHANGELOG.md` following the Keep a Changelog format.
 - `.github/CODEOWNERS` for automatic review routing.

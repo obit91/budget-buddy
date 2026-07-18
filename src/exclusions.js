@@ -7,10 +7,19 @@ const EXCLUSIONS_VERSION = 1;
 
 export const EXCLUSION_TYPES = ["transaction", "category", "merchant"];
 
+export const EXCLUSION_RESET_SCOPES = ["all", "transaction", "category", "merchant"];
+
 const typeToListKey = {
   transaction: "transactions",
   category: "categories",
   merchant: "merchants",
+};
+
+const resetScopeToListKeys = {
+  all: ["transactions", "categories", "merchants"],
+  transaction: ["transactions"],
+  category: ["categories"],
+  merchant: ["merchants"],
 };
 
 export function getExclusionsFilePath() {
@@ -165,6 +174,28 @@ export function applyExclusionChange(exclusions, { type, value, excluded }) {
   }
 
   next[listKey] = [...values];
+
+  return next;
+}
+
+export function validateExclusionResetRequest(body = {}) {
+  const scope = typeof body.scope === "string" ? body.scope.trim() : "";
+  if (!EXCLUSION_RESET_SCOPES.includes(scope)) {
+    const error = new Error("Invalid exclusion reset scope.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return { scope };
+}
+
+export function applyExclusionReset(exclusions, { scope }) {
+  const next = normalizeExclusions(exclusions);
+  const listKeys = resetScopeToListKeys[scope] || [];
+
+  for (const listKey of listKeys) {
+    next[listKey] = [];
+  }
 
   return next;
 }

@@ -14,7 +14,11 @@ import {
 } from "./insightsView.js";
 import {
   countExclusions,
+  countExclusionsForScope,
   formatExclusionSummary,
+  isExclusionResetScope,
+  resetExclusionConfirmMessage,
+  resetExclusionSuccessMessage,
   summarizeGroupExclusion,
 } from "./exclusions.js";
 import { escapeHtml } from "./html.js";
@@ -63,6 +67,12 @@ let dashboard = {
   cache: { months: [] },
 };
 let lastDashboardSignature = null;
+// Bumped on every authoritative dashboard update (initial/post-sync refresh,
+// exclusion toggle, exclusion reset). The 3-second status poll captures this
+// before it fetches /api/dashboard and discards its result if the value moved,
+// so an in-flight poll can never clobber a just-applied user change with the
+// dashboard state that existed before the change was persisted.
+let dashboardEpoch = 0;
 let transactionSort = { key: "date", direction: "desc" };
 let pendingRangePreset = "3m";
 let pendingCustomDateRange = "";
@@ -101,6 +111,9 @@ const elements = {
   monthCount: document.querySelector("#monthCount"),
   transactionSummary: document.querySelector("#transactionSummary"),
   exclusionSummary: document.querySelector("#exclusionSummary"),
+  breakdownExclusionSummary: document.querySelector("#breakdownExclusionSummary"),
+  breakdownToolbar: document.querySelector("#breakdownToolbar"),
+  resetExclusionButtons: [...document.querySelectorAll("[data-reset-scope]")],
   localHighlights: document.querySelector("#localHighlights"),
   toast: document.querySelector("#toast"),
   insights: document.querySelector("#insights"),
@@ -202,6 +215,10 @@ for (const sortButton of elements.sortButtons) {
 }
 for (const exclusionContainer of [elements.transactions, elements.categories, elements.merchants]) {
   exclusionContainer.addEventListener("change", onExclusionToggleChange);
+}
+
+for (const resetButton of elements.resetExclusionButtons) {
+  resetButton.addEventListener("click", () => handleResetExclusions(resetButton.dataset.resetScope));
 }
 
 elements.insightsConsent.addEventListener("change", onInsightsConsentChange);
@@ -441,6 +458,7 @@ async function refresh() {
   ]);
 
   dashboard = nextDashboard;
+  dashboardEpoch += 1;
   renderStatus(status);
   renderDashboard();
 }
@@ -456,7 +474,13 @@ async function refreshStatus() {
   renderStatus(status);
 
   if (!status.sync.running) {
+    const epoch = dashboardEpoch;
     const nextDashboard = await fetchJson("/api/dashboard");
+    if (epoch !== dashboardEpoch) {
+      // A user action (toggle/reset/sync) updated the dashboard while this poll
+      // was in flight; its payload is now stale, so drop it.
+      return;
+    }
     const nextSignature = dashboardSignature(nextDashboard);
     if (nextSignature !== lastDashboardSignature) {
       dashboard = nextDashboard;
@@ -531,9 +555,30 @@ function renderDashboard() {
 }
 
 function updateExclusionSummary() {
-  const summary = formatExclusionSummary(countExclusions(dashboard.exclusions));
+  const totalExclusions = countExclusions(dashboard.exclusions);
+  const summary = formatExclusionSummary(totalExclusions);
   elements.exclusionSummary.textContent = summary;
   elements.exclusionSummary.hidden = summary === "";
+
+  if (elements.breakdownExclusionSummary) {
+    elements.breakdownExclusionSummary.textContent = summary;
+    elements.breakdownExclusionSummary.hidden = summary === "";
+  }
+
+  if (elements.breakdownToolbar) {
+    elements.breakdownToolbar.hidden = totalExclusions === 0;
+  }
+
+  updateExclusionResetControls();
+}
+
+function updateExclusionResetControls() {
+  for (const button of elements.resetExclusionButtons) {
+    const scope = button.dataset.resetScope;
+    const active = countExclusionsForScope(dashboard.exclusions, scope) > 0;
+    button.hidden = !active;
+    button.disabled = !active;
+  }
 }
 
 function renderAnalysisContext() {
@@ -1742,6 +1787,7 @@ async function handleExclusionToggle(type, value, input) {
       body: JSON.stringify({ type, value, excluded }),
     });
     dashboard = nextDashboard;
+    dashboardEpoch += 1;
     pendingExclusions.delete(key);
     renderDashboard();
   } catch (error) {
@@ -1749,6 +1795,44 @@ async function handleExclusionToggle(type, value, input) {
     input.checked = !input.checked;
     input.disabled = false;
     showToast(error.message || "Could not update cash-flow exclusions.");
+  }
+}
+
+let resetExclusionsPending = false;
+
+async function handleResetExclusions(scope) {
+  if (!isExclusionResetScope(scope) || resetExclusionsPending) {
+    return;
+  }
+
+  if (countExclusionsForScope(dashboard.exclusions, scope) === 0) {
+    return;
+  }
+
+  if (!confirm(resetExclusionConfirmMessage(scope))) {
+    return;
+  }
+
+  resetExclusionsPending = true;
+  for (const button of elements.resetExclusionButtons) {
+    button.disabled = true;
+  }
+
+  try {
+    const nextDashboard = await fetchJson("/api/exclusions/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope }),
+    });
+    dashboard = nextDashboard;
+    dashboardEpoch += 1;
+    renderDashboard();
+    showToast(resetExclusionSuccessMessage(scope));
+  } catch (error) {
+    showToast(error.message || "Could not reset cash-flow exclusions.");
+    updateExclusionResetControls();
+  } finally {
+    resetExclusionsPending = false;
   }
 }
 

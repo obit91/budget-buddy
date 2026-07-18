@@ -20,8 +20,10 @@ import {
 import { buildDashboard } from "./insights.js";
 import {
   applyExclusionChange,
+  applyExclusionReset,
   readExclusions,
   validateExclusionRequest,
+  validateExclusionResetRequest,
   writeExclusions,
 } from "./exclusions.js";
 import { getBudget, getTransactions, resetRiseUpClient, verifyRiseUpPat } from "./riseupMcpClient.js";
@@ -192,6 +194,17 @@ async function handleApi(request, response, url) {
     const change = validateExclusionRequest(body);
     const currentExclusions = await readExclusions();
     const nextExclusions = applyExclusionChange(currentExclusions, change);
+    const savedExclusions = await writeExclusions(nextExclusions);
+    const cache = await readCache();
+    sendJson(response, 200, buildDashboard(cache, savedExclusions));
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/exclusions/reset") {
+    const body = await readJsonBody(request);
+    const resetRequest = validateExclusionResetRequest(body);
+    const currentExclusions = await readExclusions();
+    const nextExclusions = applyExclusionReset(currentExclusions, resetRequest);
     const savedExclusions = await writeExclusions(nextExclusions);
     const cache = await readCache();
     sendJson(response, 200, buildDashboard(cache, savedExclusions));

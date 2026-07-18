@@ -1,5 +1,54 @@
 const EXCLUSION_LIST_KEYS = ["transactions", "categories", "merchants"];
 
+export const EXCLUSION_RESET_SCOPES = ["all", "transaction", "category", "merchant"];
+
+const resetScopeNouns = {
+  all: "cash-flow exclusions",
+  transaction: "excluded transactions",
+  category: "excluded categories",
+  merchant: "excluded merchants",
+};
+
+export function isExclusionResetScope(scope) {
+  return EXCLUSION_RESET_SCOPES.includes(scope);
+}
+
+export function describeExclusionResetScope(scope) {
+  return resetScopeNouns[scope] || "";
+}
+
+export function resetExclusionConfirmMessage(scope) {
+  const noun = describeExclusionResetScope(scope);
+  if (!noun) {
+    return "";
+  }
+
+  return `Reset ${noun}? This brings the affected items back into cash flow.`;
+}
+
+export function resetExclusionSuccessMessage(scope) {
+  const noun = describeExclusionResetScope(scope);
+  if (!noun) {
+    return "";
+  }
+
+  return `Reset ${noun}.`;
+}
+
+export function countExclusionsForScope(exclusions, scope) {
+  if (scope === "all") {
+    return countExclusions(exclusions);
+  }
+
+  const listKey = scope === "transaction" ? "transactions" : scope === "category" ? "categories" : scope === "merchant" ? "merchants" : null;
+  if (!listKey || !exclusions || typeof exclusions !== "object") {
+    return 0;
+  }
+
+  const list = exclusions[listKey];
+  return Array.isArray(list) ? list.length : 0;
+}
+
 export function countExclusions(exclusions) {
   if (!exclusions || typeof exclusions !== "object") {
     return 0;

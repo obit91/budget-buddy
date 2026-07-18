@@ -11,6 +11,7 @@ Budget Buddy is a local, privacy-focused cash-flow dashboard for RiseUp users. I
 - Local-only web app served on loopback (`http://127.0.0.1:3333` by default).
 - RiseUp MCP sync for budgets and transactions, with a persistent local cache under `~/.budget-buddy/cache`.
 - Dashboard tabs for overview, trends, charts, category and merchant breakdowns, transaction filtering, exclusions, and cache controls.
+- Toggle any transaction, category, or merchant in or out of cash flow ("In Cash Flow" switches), and bulk-reset those exclusions — reset all from the Transactions tab, or reset all categories/merchants/everything from the Breakdown tab.
 - **Cash-flow highlights** computed locally from cached data. No AI setup required.
 - **AI insights** generated only on demand with explicit consent, using a locally installed CLI agent such as GitHub Copilot CLI, Claude CLI, or a custom command.
 - Vanilla frontend: static HTML/CSS/JS, no frontend build step, and no runtime frontend dependencies.

@@ -4,11 +4,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   applyExclusionChange,
+  applyExclusionReset,
   createEmptyExclusions,
   getExclusionsFilePath,
   isTransactionExcluded,
   normalizeExclusions,
   readExclusions,
+  validateExclusionResetRequest,
   writeExclusions,
 } from "../src/exclusions.js";
 import { buildDashboard } from "../src/insights.js";
@@ -54,6 +56,49 @@ test("applyExclusionChange toggles rules idempotently without duplicates", () =>
   exclusions = applyExclusionChange(exclusions, { type: "merchant", value: "Wolt", excluded: false });
   assert.deepEqual(exclusions.merchants, []);
   assert.deepEqual(exclusions.categories, ["Dining"]);
+});
+
+test("validateExclusionResetRequest accepts known scopes and rejects the rest", () => {
+  assert.deepEqual(validateExclusionResetRequest({ scope: "all" }), { scope: "all" });
+  assert.deepEqual(validateExclusionResetRequest({ scope: "  merchant  " }), { scope: "merchant" });
+  assert.deepEqual(validateExclusionResetRequest({ scope: "category" }), { scope: "category" });
+  assert.deepEqual(validateExclusionResetRequest({ scope: "transaction" }), { scope: "transaction" });
+
+  assert.throws(() => validateExclusionResetRequest({ scope: "account" }), /Invalid exclusion reset scope/);
+  assert.throws(() => validateExclusionResetRequest({ scope: "" }), /Invalid exclusion reset scope/);
+  assert.throws(() => validateExclusionResetRequest({}), /Invalid exclusion reset scope/);
+});
+
+test("applyExclusionReset clears only the requested scope", () => {
+  const seed = () =>
+    normalizeExclusions({
+      transactions: ["txn-1"],
+      categories: ["Dining", "Food"],
+      merchants: ["Wolt"],
+    });
+
+  assert.deepEqual(applyExclusionReset(seed(), { scope: "all" }), createEmptyExclusions());
+
+  assert.deepEqual(applyExclusionReset(seed(), { scope: "merchant" }), {
+    version: 1,
+    transactions: ["txn-1"],
+    categories: ["Dining", "Food"],
+    merchants: [],
+  });
+
+  assert.deepEqual(applyExclusionReset(seed(), { scope: "category" }), {
+    version: 1,
+    transactions: ["txn-1"],
+    categories: [],
+    merchants: ["Wolt"],
+  });
+
+  assert.deepEqual(applyExclusionReset(seed(), { scope: "transaction" }), {
+    version: 1,
+    transactions: [],
+    categories: ["Dining", "Food"],
+    merchants: ["Wolt"],
+  });
 });
 
 test("exclusions read/write round-trips atomically under BUDGET_BUDDY_CACHE_DIR", async (t) => {
