@@ -76,6 +76,7 @@ let insightsConfigSubmitting = false;
 const INSIGHTS_CONSENT_KEY = "budget-buddy.insights.consent";
 const INSIGHTS_MODEL_KEY = "budget-buddy.insights.model";
 const COPILOT_INSTALL_HINT = "Install it with: npm install -g @github/copilot";
+const CLAUDE_INSTALL_HINT = "Install Claude Code: npm install -g @anthropic-ai/claude-code";
 let insightsModelChoices = readStoredInsightsModelChoices();
 
 const rangePresetLabels = {
@@ -803,9 +804,13 @@ function formatAgentCommand(agent) {
 }
 
 function installHintForAgent(agent) {
+  const id = String(agent?.id || "").toLowerCase();
   const label = String(agent?.label || "").toLowerCase();
-  if (agent?.id === "copilot" || label.includes("copilot")) {
+  if (id === "copilot" || label.includes("copilot")) {
     return COPILOT_INSTALL_HINT;
+  }
+  if (id === "claude" || label.includes("claude")) {
+    return CLAUDE_INSTALL_HINT;
   }
   return "Check that its command is installed and available on PATH.";
 }

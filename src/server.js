@@ -31,11 +31,7 @@ import { resolveInsightsRange } from "./insightsRange.js";
 import { buildInsightsContext } from "./insightsContext.js";
 import { runInsightsAgent } from "./insightsAgent.js";
 import { buildInsightsPrompt, parseInsightsResponse } from "./insightsPrompt.js";
-import {
-  COPILOT_ANALYST_AGENT,
-  COPILOT_DEFAULT_MODEL,
-  COPILOT_MODEL_OPTIONS,
-} from "./insightsBuiltins.js";
+import { COPILOT_ANALYST_AGENT } from "./insightsBuiltins.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
@@ -514,12 +510,16 @@ export async function handleInsightsGenerate(body, deps = {}) {
 }
 
 function withInsightsGenerationArgs(agent, requestedModel) {
-  if (!isBuiltInCopilotAgent(agent)) {
+  if (!isBuiltInAgentWithModels(agent)) {
     return agent;
   }
 
-  const args = [...(Array.isArray(agent.args) ? agent.args : []), "--agent", COPILOT_ANALYST_AGENT];
-  const model = resolveCopilotModel(agent, requestedModel);
+  const args = [...(Array.isArray(agent.args) ? agent.args : [])];
+  if (isBuiltInCopilotAgent(agent)) {
+    args.push("--agent", COPILOT_ANALYST_AGENT);
+  }
+
+  const model = resolveInsightsAgentModel(agent, requestedModel);
   if (model) {
     args.push("--model", model);
   }
@@ -527,20 +527,23 @@ function withInsightsGenerationArgs(agent, requestedModel) {
   return { ...agent, args };
 }
 
-function resolveCopilotModel(agent, requestedModel) {
+function resolveInsightsAgentModel(agent, requestedModel) {
   if (typeof requestedModel !== "string") {
     return null;
   }
 
-  const models = Array.isArray(agent?.models) && agent.models.length > 0
-    ? agent.models
-    : COPILOT_MODEL_OPTIONS;
+  const models = Array.isArray(agent?.models) ? agent.models : [];
   const match = models.find((model) => model.id === requestedModel);
-  if (!match || match.id === COPILOT_DEFAULT_MODEL) {
+  const defaultModel = agent.defaultModel || models[0]?.id || null;
+  if (!match || match.id === "auto" || match.id === defaultModel) {
     return null;
   }
 
   return match.id;
+}
+
+function isBuiltInAgentWithModels(agent) {
+  return agent?.builtin === true && Array.isArray(agent.models) && agent.models.length > 0;
 }
 
 function isBuiltInCopilotAgent(agent) {
@@ -559,11 +562,7 @@ function formatInsightsAgentForResponse(agent) {
 }
 
 function withPublicModelOptions(publicAgent, sourceAgent) {
-  if (
-    !isBuiltInCopilotAgent(sourceAgent)
-    || !Array.isArray(sourceAgent.models)
-    || sourceAgent.models.length === 0
-  ) {
+  if (!isBuiltInAgentWithModels(sourceAgent)) {
     return publicAgent;
   }
 
@@ -577,6 +576,9 @@ function withPublicModelOptions(publicAgent, sourceAgent) {
 function unavailableAgentMessage(agent) {
   if (agent.unavailableReason === "copilot_not_installed" || agent.id === "copilot") {
     return "GitHub Copilot CLI isn't installed. Install it with: npm install -g @github/copilot";
+  }
+  if (agent.unavailableReason === "claude_not_installed" || agent.id === "claude") {
+    return "Claude CLI isn't installed. Install Claude Code and ensure the claude command is on PATH.";
   }
   return "The selected insights agent is not available. Check that it is installed and try again.";
 }

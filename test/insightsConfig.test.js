@@ -13,7 +13,12 @@ import {
   validateInsightsConfigInput,
   writeInsightsConfig,
 } from "../src/insightsConfig.js";
-import { COPILOT_DEFAULT_MODEL, COPILOT_MODEL_OPTIONS } from "../src/insightsBuiltins.js";
+import {
+  CLAUDE_DEFAULT_MODEL,
+  CLAUDE_MODEL_OPTIONS,
+  COPILOT_DEFAULT_MODEL,
+  COPILOT_MODEL_OPTIONS,
+} from "../src/insightsBuiltins.js";
 
 function useTempCacheDir(t) {
   const originalCacheDir = process.env.BUDGET_BUDDY_CACHE_DIR;
@@ -35,7 +40,7 @@ function useTempCacheDir(t) {
   return tempDir;
 }
 
-test("insights config defaults to no selection and exposes Copilot built-in availability", async (t) => {
+test("insights config defaults to no selection and exposes built-in availability", async (t) => {
   useTempCacheDir(t);
 
   const config = await getInsightsConfig({});
@@ -45,7 +50,10 @@ test("insights config defaults to no selection and exposes Copilot built-in avai
   assert.equal(config.selected, null);
   assert.deepEqual(config.customAgents, []);
 
-  const snapshot = await getInsightsConfigSnapshot({}, { resolveCopilotInvocation: () => null });
+  const snapshot = await getInsightsConfigSnapshot(
+    {},
+    { resolveCopilotInvocation: () => null, resolveClaudeInvocation: () => null },
+  );
   assert.equal(snapshot.configured, false);
   assert.equal(snapshot.selected, null);
   assert.deepEqual(snapshot.customAgents, []);
@@ -60,6 +68,16 @@ test("insights config defaults to no selection and exposes Copilot built-in avai
       models: COPILOT_MODEL_OPTIONS,
       defaultModel: COPILOT_DEFAULT_MODEL,
     },
+    {
+      id: "claude",
+      label: "Claude CLI",
+      builtin: true,
+      argvPrompt: true,
+      fullPermissions: false,
+      available: false,
+      models: CLAUDE_MODEL_OPTIONS,
+      defaultModel: CLAUDE_DEFAULT_MODEL,
+    },
   ]);
 });
 
@@ -68,15 +86,15 @@ test("custom agents can be added, auto-selected, resolved, and persisted as v2",
   assert.equal(getInsightsConfigFilePath(), path.join(tempDir, "insights-agent.json"));
 
   const added = await addCustomInsightsAgent({
-    command: "claude",
+    command: "anthropic-cli",
     args: ["-p", "--output-format", "text"],
     timeoutMs: 45000,
-    label: "Claude Code",
+    label: "Anthropic CLI",
   });
 
-  assert.match(added.id, /^custom:claude-code-[a-f0-9]{8}/);
-  assert.equal(added.label, "Claude Code");
-  assert.equal(added.command, "claude");
+  assert.match(added.id, /^custom:anthropic-cli-[a-f0-9]{8}/);
+  assert.equal(added.label, "Anthropic CLI");
+  assert.equal(added.command, "anthropic-cli");
 
   const config = await getInsightsConfig({});
   assert.equal(config.configured, true);
@@ -89,8 +107,8 @@ test("custom agents can be added, auto-selected, resolved, and persisted as v2",
 
   const selected = await getSelectedInsightsAgent({});
   assert.equal(selected.id, added.id);
-  assert.equal(selected.label, "Claude Code");
-  assert.equal(selected.command, "claude");
+  assert.equal(selected.label, "Anthropic CLI");
+  assert.equal(selected.command, "anthropic-cli");
   assert.deepEqual(selected.args, ["-p", "--output-format", "text"]);
   assert.equal(selected.timeoutMs, 45000);
   assert.equal(selected.builtin, false);
@@ -100,8 +118,8 @@ test("custom agents can be added, auto-selected, resolved, and persisted as v2",
   const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
   assert.equal(raw.version, 2);
   assert.equal(raw.selected, added.id);
-  assert.equal(raw.customAgents[0].command, "claude");
-  assert.equal(raw.customAgents[0].label, "Claude Code");
+  assert.equal(raw.customAgents[0].command, "anthropic-cli");
+  assert.equal(raw.customAgents[0].label, "Anthropic CLI");
 });
 
 test("custom agent labels are derived from the command when omitted", async (t) => {
@@ -142,7 +160,10 @@ test("selecting the Copilot built-in resolves availability via injected resolver
   assert.equal(unavailable.command, null);
   assert.equal(unavailable.unavailableReason, "copilot_not_installed");
 
-  const snapshot = await getInsightsConfigSnapshot({}, { resolveCopilotInvocation: () => null });
+  const snapshot = await getInsightsConfigSnapshot(
+    {},
+    { resolveCopilotInvocation: () => null, resolveClaudeInvocation: () => null },
+  );
   assert.equal(snapshot.configured, false);
   assert.equal(snapshot.selected.id, "copilot");
   assert.equal(snapshot.selected.available, false);
@@ -150,12 +171,12 @@ test("selecting the Copilot built-in resolves availability via injected resolver
   assert.equal(snapshot.selected.defaultModel, COPILOT_DEFAULT_MODEL);
 });
 
-test("config snapshot exposes Copilot model options but not custom agent models", async (t) => {
+test("config snapshot exposes built-in model options but not custom agent models", async (t) => {
   useTempCacheDir(t);
   const added = await addCustomInsightsAgent({
-    command: "claude",
+    command: "anthropic-cli",
     args: ["-p"],
-    label: "Claude Code",
+    label: "Anthropic CLI",
   });
 
   const snapshot = await getInsightsConfigSnapshot(
@@ -165,9 +186,14 @@ test("config snapshot exposes Copilot model options but not custom agent models"
         command: "node",
         args: ["loader.js", "--prompt", "{prompt}", "--allow-all-tools"],
       }),
+      resolveClaudeInvocation: () => ({
+        command: "claude.exe",
+        args: ["--print", "{prompt}"],
+      }),
     },
   );
   const copilot = snapshot.builtins.find((agent) => agent.id === "copilot");
+  const claude = snapshot.builtins.find((agent) => agent.id === "claude");
 
   assert.deepEqual(
     copilot.models.map((model) => model.id),
@@ -175,6 +201,12 @@ test("config snapshot exposes Copilot model options but not custom agent models"
   );
   assert.equal(copilot.defaultModel, "auto");
   assert.equal(copilot.defaultModel, COPILOT_DEFAULT_MODEL);
+  assert.deepEqual(
+    claude.models.map((model) => model.id),
+    CLAUDE_MODEL_OPTIONS.map((model) => model.id),
+  );
+  assert.equal(claude.defaultModel, "auto");
+  assert.equal(claude.defaultModel, CLAUDE_DEFAULT_MODEL);
   assert.equal(snapshot.selected.id, added.id);
   assert.equal("models" in snapshot.selected, false);
   assert.equal("defaultModel" in snapshot.selected, false);
@@ -278,7 +310,10 @@ for (const command of ["copilot", "CoPiLoT.cmd", "C:\\tools\\COPILOT.EXE"]) {
     assert.equal(config.customAgents[0].command, "llm");
     assert.deepEqual(config.customAgents[0].args, ["--json"]);
 
-    const snapshot = await getInsightsConfigSnapshot({}, { resolveCopilotInvocation: () => null });
+    const snapshot = await getInsightsConfigSnapshot(
+      {},
+      { resolveCopilotInvocation: () => null, resolveClaudeInvocation: () => null },
+    );
     assert.deepEqual(
       snapshot.customAgents.map((agent) => agent.command),
       ["llm"],
@@ -291,30 +326,35 @@ for (const command of ["copilot", "CoPiLoT.cmd", "C:\\tools\\COPILOT.EXE"]) {
   });
 }
 
-test("adding a custom Copilot command selects the built-in without creating a custom agent", async (t) => {
-  useTempCacheDir(t);
+for (const { command, id, label } of [
+  { command: "copilot", id: "copilot", label: "Copilot" },
+  { command: "claude", id: "claude", label: "Claude Code" },
+]) {
+  test(`adding a custom ${command} command selects the built-in without creating a custom agent`, async (t) => {
+    useTempCacheDir(t);
 
-  const added = await addCustomInsightsAgent({
-    command: "copilot",
-    args: [],
-    label: "Copilot",
+    const added = await addCustomInsightsAgent({
+      command,
+      args: [],
+      label,
+    });
+
+    assert.equal(added.id, id);
+    assert.equal(added.builtin, true);
+
+    const config = await getInsightsConfig({});
+    assert.equal(config.selected, id);
+    assert.deepEqual(config.customAgents, []);
+
+    const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
+    assert.equal(raw.selected, id);
+    assert.deepEqual(raw.customAgents, []);
   });
-
-  assert.equal(added.id, "copilot");
-  assert.equal(added.builtin, true);
-
-  const config = await getInsightsConfig({});
-  assert.equal(config.selected, "copilot");
-  assert.deepEqual(config.customAgents, []);
-
-  const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
-  assert.equal(raw.selected, "copilot");
-  assert.deepEqual(raw.customAgents, []);
-});
+}
 
 test("env overrides win over the on-disk file and report an ephemeral custom agent", async (t) => {
   useTempCacheDir(t);
-  await addCustomInsightsAgent({ command: "claude", args: ["-p"], label: "Claude Code" });
+  await addCustomInsightsAgent({ command: "anthropic-cli", args: ["-p"], label: "Anthropic CLI" });
 
   const env = {
     BUDGET_BUDDY_INSIGHTS_CMD: "ollama",
@@ -379,21 +419,21 @@ test("a corrupt config file is treated as unconfigured", async (t) => {
 test("writeInsightsConfig accepts a legacy descriptor and persists v2", async (t) => {
   useTempCacheDir(t);
   const saved = await writeInsightsConfig({
-    command: "claude",
+    command: "anthropic-cli",
     args: ["-p"],
-    label: "Claude Code",
+    label: "Anthropic CLI",
   });
 
   assert.equal(saved.version, 2);
-  assert.match(saved.selected, /^custom:claude-code-[a-f0-9]{8}$/);
+  assert.match(saved.selected, /^custom:anthropic-cli-[a-f0-9]{8}$/);
   const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
   assert.equal(raw.version, 2);
-  assert.equal(raw.customAgents[0].label, "Claude Code");
+  assert.equal(raw.customAgents[0].label, "Anthropic CLI");
 });
 
 test("insights config strict permissions where the platform supports them", async (t) => {
   useTempCacheDir(t);
-  await addCustomInsightsAgent({ command: "claude", args: [] });
+  await addCustomInsightsAgent({ command: "anthropic-cli", args: [] });
 
   if (process.platform === "win32") {
     t.skip("POSIX permission bits are not enforced on Windows");
