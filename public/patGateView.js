@@ -39,3 +39,23 @@ export function setupNoticeForState(state) {
 
   return "";
 }
+
+const MAX_CONNECTION_LOG_LENGTH = 2000;
+
+// Normalizes a raw connection-failure detail (from /api/pat or /api/pat-status)
+// into text safe to drop into the gate's log panel: trims, collapses empty
+// values to "", and caps the length so a runaway error can't blow out the UI.
+export function formatConnectionLog(detail) {
+  if (typeof detail !== "string") {
+    return "";
+  }
+
+  const trimmed = detail.trim();
+  if (trimmed === "") {
+    return "";
+  }
+
+  return trimmed.length > MAX_CONNECTION_LOG_LENGTH
+    ? `${trimmed.slice(0, MAX_CONNECTION_LOG_LENGTH)}…`
+    : trimmed;
+}

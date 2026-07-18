@@ -12,7 +12,35 @@ export function getCacheFilePath() {
   return path.join(cacheDir, "riseup-cache.json");
 }
 
-export async function readCache() {
+// Serializes all cache-file access within this process. Windows fails an atomic
+// rename over a destination that is concurrently open — even for reading — so a
+// writeCache rename must never overlap a readCache/clearCache. A single
+// in-process queue guarantees that ordering; renameWithRetry then only has to
+// absorb rare *external* locks (antivirus, search indexer). Reads and writes are
+// individually fast, so queueing them adds negligible latency.
+let cacheQueue = Promise.resolve();
+
+function withCacheLock(task) {
+  const result = cacheQueue.then(task, task);
+  cacheQueue = result.then(noop, noop);
+  return result;
+}
+
+function noop() {}
+
+export function readCache() {
+  return withCacheLock(readCacheUnlocked);
+}
+
+export function writeCache(cache) {
+  return withCacheLock(() => writeCacheUnlocked(cache));
+}
+
+export function clearCache() {
+  return withCacheLock(clearCacheUnlocked);
+}
+
+async function readCacheUnlocked() {
   const filePath = getCacheFilePath();
 
   try {
@@ -34,7 +62,7 @@ export async function readCache() {
   }
 }
 
-export async function writeCache(cache) {
+async function writeCacheUnlocked(cache) {
   const filePath = getCacheFilePath();
   await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
 
@@ -48,12 +76,46 @@ export async function writeCache(cache) {
   await fs.writeFile(tempPath, `${JSON.stringify(nextCache, null, 2)}\n`, {
     mode: 0o600,
   });
-  await fs.rename(tempPath, filePath);
+
+  try {
+    await renameWithRetry(tempPath, filePath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 
   return nextCache;
 }
 
-export async function clearCache() {
+// Windows can transiently fail an atomic rename over an existing file with
+// EPERM/EBUSY/EACCES when a concurrent reader (e.g. /api/dashboard or
+// /api/status polling) or antivirus briefly holds the destination open. Those
+// handles are held only momentarily, so a few short retries let the rename
+// land. POSIX renames over an open file just fine and takes the first-try fast
+// path.
+export async function renameWithRetry(from, to, options = {}) {
+  const { attempts = 10, baseDelayMs = 40, rename = fs.rename, delay = sleep } = options;
+
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const transient =
+        error && (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
+      if (!transient || attempt >= attempts) {
+        throw error;
+      }
+      await delay(baseDelayMs * attempt);
+    }
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function clearCacheUnlocked() {
   const filePath = getCacheFilePath();
 
   try {

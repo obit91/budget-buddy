@@ -99,6 +99,65 @@ test("POST /api/pat responses never contain the token", async () => {
   }
 });
 
+test("POST /api/pat surfaces a redacted connection log on failure", async () => {
+  const invalid = await handlePatSubmission(
+    { pat: SECRET_PAT },
+    {
+      verify: async () => ({ state: "invalid", detail: "  Unauthorized: token rejected.  " }),
+      persist: async () => assert.fail("must not persist on invalid"),
+      applyEnv: () => {},
+      resetClient: async () => {},
+    },
+  );
+
+  assert.equal(invalid.body.ok, false);
+  assert.equal(invalid.body.state, "invalid");
+  assert.equal(invalid.body.log, "Unauthorized: token rejected.");
+
+  const errored = await handlePatSubmission(
+    { pat: SECRET_PAT },
+    {
+      verify: async () => ({ state: "error", detail: "socket hang up" }),
+      persist: async () => {},
+      applyEnv: () => {},
+      resetClient: async () => {},
+    },
+  );
+
+  assert.equal(errored.body.state, "error");
+  assert.equal(errored.body.log, "socket hang up");
+});
+
+test("POST /api/pat omits the log field when verification reports no detail", async () => {
+  const result = await handlePatSubmission(
+    { pat: SECRET_PAT },
+    {
+      verify: async () => ({ state: "invalid" }),
+      persist: async () => {},
+      applyEnv: () => {},
+      resetClient: async () => {},
+    },
+  );
+
+  assert.equal("log" in result.body, false);
+});
+
+test("GET /api/pat-status includes the connection detail when present", async () => {
+  const withDetail = await handlePatStatus({
+    verify: async () => ({ state: "error", detail: "  ETIMEDOUT reaching RiseUp MCP  " }),
+    env: { RISEUP_PAT: SECRET_PAT },
+  });
+  assert.equal(withDetail.state, "error");
+  assert.equal(withDetail.detail, "ETIMEDOUT reaching RiseUp MCP");
+  assert.equal(JSON.stringify(withDetail).includes(SECRET_PAT), false);
+
+  const withoutDetail = await handlePatStatus({
+    verify: async () => ({ state: "valid" }),
+    env: { RISEUP_PAT: SECRET_PAT },
+  });
+  assert.equal("detail" in withoutDetail, false);
+});
+
 test("GET /api/pat-status reports configured and valid flags from the verifier", async () => {
   const valid = await handlePatStatus({
     verify: async () => ({ state: "valid" }),
@@ -143,7 +202,7 @@ test("verifyRiseUpPat classifies probe outcomes without touching the network", a
   authError.verifyState = "invalid";
   assert.deepEqual(
     await verifyRiseUpPat({ pat: "token", probe: async () => Promise.reject(authError) }),
-    { state: "invalid" },
+    { state: "invalid", detail: "verification call failed" },
   );
 
   assert.deepEqual(
@@ -151,7 +210,7 @@ test("verifyRiseUpPat classifies probe outcomes without touching the network", a
       pat: "token",
       probe: async () => Promise.reject(new Error("Request failed with status code 401")),
     }),
-    { state: "invalid" },
+    { state: "invalid", detail: "Request failed with status code 401" },
   );
 
   assert.deepEqual(
@@ -159,8 +218,37 @@ test("verifyRiseUpPat classifies probe outcomes without touching the network", a
       pat: "token",
       probe: async () => Promise.reject(new Error("socket hang up")),
     }),
-    { state: "error" },
+    { state: "error", detail: "socket hang up" },
   );
+});
+
+test("verifyRiseUpPat prefers the probe error detail over its message", async () => {
+  const detailedError = new Error("RiseUp MCP verification call failed.");
+  detailedError.verifyState = "invalid";
+  detailedError.detail = "Unauthorized: credential rejected by RiseUp.";
+
+  const result = await verifyRiseUpPat({
+    pat: "distinct-pat-abc",
+    probe: async () => Promise.reject(detailedError),
+  });
+
+  assert.deepEqual(result, {
+    state: "invalid",
+    detail: "Unauthorized: credential rejected by RiseUp.",
+  });
+});
+
+test("verifyRiseUpPat redacts the token if it ever appears in the failure detail", async () => {
+  const leaky = new Error(`Bad request for token super-secret-riseup-token-value`);
+
+  const result = await verifyRiseUpPat({
+    pat: SECRET_PAT,
+    probe: async () => Promise.reject(leaky),
+  });
+
+  assert.equal(result.state, "error");
+  assert.equal(result.detail.includes(SECRET_PAT), false);
+  assert.match(result.detail, /\*\*\*/);
 });
 
 test("verifyRiseUpPat times out slow probes into the error state", async () => {
@@ -177,5 +265,6 @@ test("verifyRiseUpPat times out slow probes into the error state", async () => {
       }),
   });
 
-  assert.deepEqual(result, { state: "error" });
+  assert.equal(result.state, "error");
+  assert.match(result.detail, /did not respond within 20 ms/);
 });

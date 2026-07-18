@@ -21,8 +21,21 @@
           <h1 class="pat-gate__title" id="patSetupTitle">Connect your RiseUp account</h1>
           <p class="pat-gate__lead">
             Budget Buddy reads your cash-flow history through the RiseUp MCP using a
-            <strong>Personal Access Token</strong> (PAT). Paste yours below to unlock the dashboard.
+            <strong>Personal Access Token</strong> (PAT). Follow these steps to connect:
           </p>
+          <ol class="pat-gate__steps">
+            <li>
+              Open the RiseUp developer tokens page:
+              <a
+                class="pat-gate__link"
+                href="https://input.riseup.co.il/web/developer/tokens"
+                target="_blank"
+                rel="noopener noreferrer"
+              >input.riseup.co.il/web/developer/tokens</a>.
+            </li>
+            <li>Follow the on-screen steps there to generate a Personal Access Token.</li>
+            <li>Paste the token in the field below and select <strong>Verify &amp; continue</strong>.</li>
+          </ol>
           <ul class="pat-gate__assurances">
             <li>Stays on this machine — the token is sent only to your local server on <code>127.0.0.1</code>.</li>
             <li>Stored locally on your computer; it is never uploaded, logged, or shared.</li>
@@ -66,11 +79,10 @@
             </button>
           </form>
 
-          <p class="pat-gate__alt">
-            Prefer the command line? Advanced users can run
-            <code>node scripts/setup-riseup-pat.js</code> (see the project <strong>README</strong>,
-            “RiseUp MCP access”) and restart the server.
-          </p>
+          <details id="patLogDetails" class="pat-gate__log" hidden>
+            <summary class="pat-gate__log-summary">Connection log</summary>
+            <pre id="patLog" class="pat-gate__log-output" tabindex="0"></pre>
+          </details>
         </section>
 
         <section class="pat-gate__view pat-gate__view--error" role="alert" aria-labelledby="patErrorTitle">
@@ -79,6 +91,10 @@
           <p class="pat-gate__lead">
             This is usually temporary. Your saved token has not been changed — try again in a moment.
           </p>
+          <details id="patErrorLogDetails" class="pat-gate__log" hidden>
+            <summary class="pat-gate__log-summary">Connection log</summary>
+            <pre id="patErrorLog" class="pat-gate__log-output" tabindex="0"></pre>
+          </details>
           <div class="pat-gate__actions">
             <button id="patRetry" type="button" class="pat-gate__retry">Retry</button>
           </div>
