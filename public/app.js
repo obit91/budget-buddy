@@ -23,7 +23,7 @@ import {
   buildCategoryTimeSeries,
   countCompletedMonths,
 } from "./charts.js";
-import { resolveGateView, setupNoticeForState, PAT_VIEWS } from "./patGateView.js";
+import { resolveGateView, setupNoticeForState, formatConnectionLog, PAT_VIEWS } from "./patGateView.js";
 
 const shekel = new Intl.NumberFormat("he-IL", {
   style: "currency",
@@ -219,6 +219,10 @@ const gate = {
   submitLabel: document.querySelector("#patSubmitLabel"),
   error: document.querySelector("#patError"),
   retry: document.querySelector("#patRetry"),
+  logDetails: document.querySelector("#patLogDetails"),
+  log: document.querySelector("#patLog"),
+  errorLogDetails: document.querySelector("#patErrorLogDetails"),
+  errorLog: document.querySelector("#patErrorLog"),
 };
 
 gate.form.addEventListener("submit", handlePatSubmit);
@@ -246,10 +250,10 @@ async function evaluatePatStatus() {
     return;
   }
 
-  applyPatState(status && status.state);
+  applyPatState(status && status.state, status && status.detail);
 }
 
-function applyPatState(state) {
+function applyPatState(state, detail) {
   const view = resolveGateView(state);
 
   if (view === PAT_VIEWS.APP) {
@@ -258,18 +262,18 @@ function applyPatState(state) {
   }
 
   if (view === PAT_VIEWS.ERROR) {
-    showGateError();
+    showGateError(detail);
     return;
   }
 
-  showSetup(state);
+  showSetup(state, detail);
 }
 
 function setView(view) {
   document.body.dataset.view = view;
 }
 
-function showSetup(state) {
+function showSetup(state, detail) {
   setView("setup");
   const notice = setupNoticeForState(state);
   if (notice) {
@@ -277,11 +281,13 @@ function showSetup(state) {
   } else {
     clearFieldError();
   }
+  showSetupLog(detail);
   focusWhenVisible(gate.input);
 }
 
-function showGateError() {
+function showGateError(detail) {
   setView("error");
+  showErrorLog(detail);
   focusWhenVisible(gate.retry);
 }
 
@@ -322,6 +328,7 @@ async function handlePatSubmit(event) {
   }
 
   clearFieldError();
+  showSetupLog("");
   setSubmitting(true);
   let entered = false;
 
@@ -333,12 +340,16 @@ async function handlePatSubmit(event) {
     });
 
     if (result && result.ok && result.state === "valid") {
+      if (result.warning) {
+        console.warn(result.warning);
+      }
       entered = true;
       await enterApp();
       return;
     }
 
     showFieldError((result && result.message) || "That RiseUp token could not be verified. Try again.");
+    showSetupLog(result && result.log);
   } catch (error) {
     // 400 (bad input) or a network failure. fetchJson throws with the server message.
     showFieldError(error.message || "Could not submit the token right now. Try again.");
@@ -380,6 +391,33 @@ function clearFieldError() {
   gate.error.textContent = "";
   gate.error.hidden = true;
   gate.input.removeAttribute("aria-invalid");
+}
+
+function showSetupLog(detail) {
+  renderConnectionLog(gate.logDetails, gate.log, detail);
+}
+
+function showErrorLog(detail) {
+  renderConnectionLog(gate.errorLogDetails, gate.errorLog, detail);
+}
+
+// Shows the raw connection-failure log in a collapsible panel, or hides the
+// panel entirely when there is nothing useful to report.
+function renderConnectionLog(details, output, detail) {
+  if (!details || !output) {
+    return;
+  }
+
+  const text = formatConnectionLog(detail);
+  if (text === "") {
+    output.textContent = "";
+    details.hidden = true;
+    details.open = false;
+    return;
+  }
+
+  output.textContent = text;
+  details.hidden = false;
 }
 
 function focusWhenVisible(element) {
@@ -445,7 +483,7 @@ function renderStatus(status) {
     elements.syncState.className = "pill error";
     elements.cacheStatus.textContent = status.hasRiseUpPat
       ? status.sync.error
-      : "RISEUP_PAT is missing. Run node scripts/setup-riseup-pat.js (see README), then restart.";
+      : "RISEUP_PAT is missing. Reload the page and enter your RiseUp token in the setup screen.";
     return;
   }
 

@@ -19,7 +19,7 @@ import {
   writeExclusions,
 } from "./exclusions.js";
 import { getBudget, getTransactions, resetRiseUpClient, verifyRiseUpPat } from "./riseupMcpClient.js";
-import { applyPatToEnv, loadStoredPatIntoEnv, writeStoredPat } from "./patStore.js";
+import { applyPatToEnv, persistPatToUserEnv } from "./patEnv.js";
 import {
   addCustomInsightsAgent,
   getInsightsConfigSnapshot,
@@ -76,12 +76,6 @@ const server = http.createServer(async (request, response) => {
 });
 
 export async function startServer() {
-  try {
-    await loadStoredPatIntoEnv();
-  } catch {
-    console.error("Could not load a stored RiseUp token. Continuing without it.");
-  }
-
   server.listen(port, loopbackHost, () => {
     console.log(`Budget Buddy is running at http://${loopbackHost}:${port}`);
     void bootstrapSync();
@@ -111,6 +105,17 @@ async function handleApi(request, response, url) {
   if (request.method === "POST" && url.pathname === "/api/pat") {
     const body = await readJsonBody(request);
     const result = await handlePatSubmission(body);
+
+    // On a fresh successful login, kick off the initial data sync in the
+    // background so the dashboard is populated out of the box. The client was
+    // already reset with the new token in handlePatSubmission, and the frontend
+    // polls /api/status, so it will surface progress and then the data. Any
+    // stale error from a boot-time sync (when the token was still missing or
+    // broken) is cleared as this run flips syncState back to running.
+    if (result.body && result.body.ok && result.body.state === "valid") {
+      void bootstrapSync();
+    }
+
     sendJson(response, result.status, result.body);
     return;
   }
@@ -300,45 +305,71 @@ export function validatePatInput(body = {}) {
 
 export async function handlePatStatus(deps = {}) {
   const { verify = verifyRiseUpPat, env = process.env } = deps;
-  const { state } = await verify();
+  const { state, detail } = await verify();
 
-  return {
+  const status = {
     configured: Boolean(env.RISEUP_PAT),
     valid: state === "valid",
     state,
   };
+
+  if (typeof detail === "string" && detail.trim() !== "") {
+    status.detail = detail.trim();
+  }
+
+  return status;
 }
 
 export async function handlePatSubmission(body, deps = {}) {
   const {
     verify = verifyRiseUpPat,
-    persist = writeStoredPat,
+    persist = persistPatToUserEnv,
     applyEnv = applyPatToEnv,
     resetClient = resetRiseUpClient,
   } = deps;
 
   const pat = validatePatInput(body);
-  const { state } = await verify({ pat });
+  const { state, detail } = await verify({ pat });
 
   if (state === "valid") {
-    await persist(pat);
+    // Make the running process (and the MCP child it will spawn) use the token
+    // immediately, then persist it as the user's RISEUP_PAT env var so it
+    // survives restarts. The env var is the single source of truth.
     applyEnv(pat);
     await resetClient();
-    return { status: 200, body: { ok: true, state: "valid" } };
+
+    let warning = "";
+    try {
+      await persist(pat);
+    } catch (error) {
+      warning =
+        "Verified and active for this session, but couldn't save RISEUP_PAT to your user " +
+        `environment (${error.message}). You'll need to re-enter it in the setup screen after a ` +
+        "restart.";
+    }
+
+    const responseBody = { ok: true, state: "valid" };
+    if (warning) {
+      responseBody.warning = warning;
+    }
+    return { status: 200, body: responseBody };
   }
 
   const resolvedState = state === "invalid" ? "invalid" : "error";
-  return {
-    status: 200,
-    body: {
-      ok: false,
-      state: resolvedState,
-      message:
-        resolvedState === "invalid"
-          ? "That RiseUp token did not work. Check it and try again."
-          : "Could not verify the RiseUp token right now. Try again shortly.",
-    },
+  const responseBody = {
+    ok: false,
+    state: resolvedState,
+    message:
+      resolvedState === "invalid"
+        ? "That RiseUp token did not work. Check it and try again."
+        : "Could not verify the RiseUp token right now. Try again shortly.",
   };
+
+  if (typeof detail === "string" && detail.trim() !== "") {
+    responseBody.log = detail.trim();
+  }
+
+  return { status: 200, body: responseBody };
 }
 
 export async function handleInsightsConfigGet(deps = {}) {

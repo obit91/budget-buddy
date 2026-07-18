@@ -2264,13 +2264,59 @@ body[data-view="error"] .pat-gate__view--error {
   margin-top: var(--space-2);
 }
 
-.pat-gate__assurances code,
-.pat-gate__alt code {
+.pat-gate__assurances code {
   padding: 1px 6px;
   border-radius: 6px;
   background: var(--surface-3);
   font-family: var(--font-mono);
   font-size: 0.86em;
+}
+
+.pat-gate__steps {
+  margin: 0 0 var(--space-6);
+  padding-left: var(--space-6);
+  color: var(--text-2);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.pat-gate__steps li + li {
+  margin-top: var(--space-2);
+}
+
+.pat-gate__link {
+  color: var(--primary);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.pat-gate__log {
+  margin-top: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.pat-gate__log-summary {
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-2);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pat-gate__log-output {
+  margin: 0;
+  max-height: 220px;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+  overflow: auto;
+  color: var(--danger-hover);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .pat-form {
@@ -2375,15 +2421,6 @@ body[data-view="error"] .pat-gate__view--error {
 
 .pat-gate.is-submitting .pat-form__spinner {
   display: inline-block;
-}
-
-.pat-gate__alt {
-  margin: var(--space-6) 0 0;
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.6;
 }
 
 .pat-gate__actions {

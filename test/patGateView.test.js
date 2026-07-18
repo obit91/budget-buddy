@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveGateView, setupNoticeForState, PAT_VIEWS } from "../public/patGateView.js";
+import { resolveGateView, setupNoticeForState, formatConnectionLog, PAT_VIEWS } from "../public/patGateView.js";
 
 test("resolveGateView maps PAT states to gate views", () => {
   assert.equal(resolveGateView("valid"), PAT_VIEWS.APP);
@@ -20,4 +20,20 @@ test("setupNoticeForState prompts re-entry only for invalid tokens", () => {
   assert.equal(setupNoticeForState("missing"), "");
   assert.equal(setupNoticeForState("valid"), "");
   assert.equal(setupNoticeForState("error"), "");
+});
+
+test("formatConnectionLog trims usable detail and drops empty values", () => {
+  assert.equal(formatConnectionLog("  socket hang up \n"), "socket hang up");
+  assert.equal(formatConnectionLog(""), "");
+  assert.equal(formatConnectionLog("   "), "");
+  assert.equal(formatConnectionLog(undefined), "");
+  assert.equal(formatConnectionLog(null), "");
+  assert.equal(formatConnectionLog(12345), "");
+});
+
+test("formatConnectionLog caps very long logs with an ellipsis", () => {
+  const long = "x".repeat(5000);
+  const formatted = formatConnectionLog(long);
+  assert.equal(formatted.length, 2001);
+  assert.ok(formatted.endsWith("…"));
 });

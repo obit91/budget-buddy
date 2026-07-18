@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { renameWithRetry } from "./cache.js";
 
 const EXCLUSIONS_VERSION = 1;
 
@@ -40,7 +41,28 @@ export function normalizeExclusions(exclusions = {}) {
   };
 }
 
-export async function readExclusions() {
+// Serializes exclusions-file access within this process for the same reason as
+// the cache: a writeExclusions rename must not overlap a concurrent
+// readExclusions, or Windows rejects the atomic replace with EPERM.
+let exclusionsQueue = Promise.resolve();
+
+function withExclusionsLock(task) {
+  const result = exclusionsQueue.then(task, task);
+  exclusionsQueue = result.then(noop, noop);
+  return result;
+}
+
+function noop() {}
+
+export function readExclusions() {
+  return withExclusionsLock(readExclusionsUnlocked);
+}
+
+export function writeExclusions(exclusions) {
+  return withExclusionsLock(() => writeExclusionsUnlocked(exclusions));
+}
+
+async function readExclusionsUnlocked() {
   const filePath = getExclusionsFilePath();
 
   try {
@@ -55,7 +77,7 @@ export async function readExclusions() {
   }
 }
 
-export async function writeExclusions(exclusions) {
+async function writeExclusionsUnlocked(exclusions) {
   const filePath = getExclusionsFilePath();
   await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
 
@@ -68,7 +90,13 @@ export async function writeExclusions(exclusions) {
   await fs.writeFile(tempPath, `${JSON.stringify(nextExclusions, null, 2)}\n`, {
     mode: 0o600,
   });
-  await fs.rename(tempPath, filePath);
+
+  try {
+    await renameWithRetry(tempPath, filePath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 
   return nextExclusions;
 }

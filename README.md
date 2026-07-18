@@ -42,41 +42,45 @@ Required local setup:
 1. Install/use Node.js 18 or newer.
 2. Create a RiseUp Personal Access Token at
    `https://input.riseup.co.il/developer/tokens` with the `budget:read` scope.
-3. Run the interactive setup script:
+3. Start the app with `npm start` and open the local site. On first run it shows
+   a setup screen with short instructions and a single field — paste your token
+   there. The app verifies it and stores it as your user `RISEUP_PAT`
+   environment variable, so you only enter it once. See
+   "In-app token setup (gate)" below.
 
-   ```bash
-   node scripts/setup-riseup-pat.js
-   ```
-
-   The script stores `RISEUP_PAT` persistently for the current user. On Windows,
-   it writes a user environment variable. On Linux, it adds a managed block to
-   the current user's shell profile. Restart Copilot CLI after running it so the
-   MCP server receives the updated environment. Do not commit `.env` or any real
-   token. The MCP server inherits `RISEUP_PAT` from the user environment.
+Do not commit `.env` or any real token. The MCP server inherits `RISEUP_PAT`
+from the user environment.
 
 ### In-app token setup (gate)
 
 If `RISEUP_PAT` is not present in the environment when the website starts, the
-app gates on a working token: the frontend shows a setup screen where you paste
-your RiseUp PAT. The backend verifies the token with a lightweight RiseUp MCP
-call and, only if it works, persists it to a local file next to the cache
-(`$BUDGET_BUDDY_CACHE_DIR/riseup-pat`, default `~/.budget-buddy/cache/riseup-pat`).
-The store is kept outside the repository, in your local home cache directory
-(default `~/.budget-buddy/cache`), so it is untracked by virtue of location, and
-is written with owner-only file permissions (`0600` file, `0700` directory). On
-Windows/NTFS those `0600`/`0700` mode bits are advisory only; protection there
-relies on the user-profile directory ACL. On the next server
-start the stored token is loaded back into `RISEUP_PAT` (and inherited by the
-allowlisted MCP child), so you only enter it once. The token is never returned
-to the browser, never logged, and never written to the repo or `.squad/`.
+app gates on a working token: the frontend shows a setup screen with short
+instructions for creating a token, plus a single field where you paste your
+RiseUp PAT. The backend verifies the token with a lightweight RiseUp MCP call
+and, only if it works, persists it as the current user's `RISEUP_PAT`
+environment variable (a Windows user environment variable, or a managed block in
+your shell profile on POSIX). The token is applied to the running process
+immediately, so the current session works right away; the persisted value is
+inherited by future server starts and the allowlisted MCP child.
+
+The environment variable is the single source of truth — the app keeps **no
+separate cached copy** of the token. This is deliberate: a shadow cache can
+silently drift from the real environment variable, so a rotated token would keep
+failing with no obvious cause. To rotate, re-enter the new token in the gate and
+restart. The token is never returned to the browser, never logged, and never
+written to the repo or `.squad/`. If the connection check fails, the gate shows
+the underlying error log so you can see why.
 
 Backend contract (all routes are loopback-only):
 
 - `GET /api/pat-status` → `{ configured, valid, state }` where `state` is one of
-  `valid`, `invalid`, `missing`, or `error`. Never includes the token.
+  `valid`, `invalid`, `missing`, or `error`. Includes a redacted `detail` log
+  line when the check fails. Never includes the token.
 - `POST /api/pat` with `{ "pat": "<token>" }` → `{ ok: true, state: "valid" }`
-  when the token verifies (and is then persisted), or `{ ok: false, state, message }`
-  with a generic message when it does not. Invalid input returns `400`.
+  when the token verifies and is persisted to the user environment (with an
+  optional `warning` if the token is active for the session but couldn't be
+  persisted), or `{ ok: false, state, message }` with a generic message and a
+  redacted `log` line when it does not. Invalid input returns `400`.
 
 
 

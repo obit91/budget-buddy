@@ -88,10 +88,46 @@ export async function verifyRiseUpPat(options = {}) {
     await probe(token, controller.signal);
     return { state: "valid" };
   } catch (error) {
-    return { state: timedOut ? "error" : classifyVerifyError(error) };
+    const state = timedOut ? "error" : classifyVerifyError(error);
+    const detail = redactToken(verifyErrorDetail(error, timedOut, timeoutMs), token);
+    return detail ? { state, detail } : { state };
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Builds a human-readable log line describing why verification failed, so the
+// gate can show the user something more actionable than a generic message.
+function verifyErrorDetail(error, timedOut, timeoutMs) {
+  if (timedOut) {
+    const ms = Number.isFinite(timeoutMs) ? Math.round(timeoutMs) : DEFAULT_VERIFY_TIMEOUT_MS;
+    return `RiseUp MCP did not respond within ${ms} ms. The service may be unreachable or slow.`;
+  }
+
+  if (error && typeof error.detail === "string" && error.detail.trim() !== "") {
+    return error.detail.trim();
+  }
+
+  if (error && typeof error.message === "string" && error.message.trim() !== "") {
+    return error.message.trim();
+  }
+
+  return "";
+}
+
+// Defensive redaction: the MCP error text should never echo the token, but if
+// it ever did we must not surface it in the connection log or an API response.
+function redactToken(text, token) {
+  if (typeof text !== "string" || text === "") {
+    return "";
+  }
+
+  if (typeof token === "string" && token !== "") {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return text.replace(new RegExp(escaped, "g"), "***");
+  }
+
+  return text;
 }
 
 async function defaultVerifyProbe(pat, signal) {
@@ -127,8 +163,10 @@ async function defaultVerifyProbe(pat, signal) {
     );
 
     if (response && response.isError) {
+      const text = extractText(response);
       const error = new Error("RiseUp MCP verification call failed.");
-      error.verifyState = looksLikeAuthFailure(extractText(response)) ? "invalid" : "error";
+      error.verifyState = looksLikeAuthFailure(text) ? "invalid" : "error";
+      error.detail = text;
       throw error;
     }
   } finally {

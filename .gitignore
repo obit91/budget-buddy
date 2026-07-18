@@ -12,11 +12,9 @@ node_modules/
 .squad/sessions/
 .squad/.scratch/
 .squad/.cache/
-# Budget Buddy: local cache dir and PAT store. Defensive so that if
-# BUDGET_BUDDY_CACHE_DIR is ever pointed inside the repo, neither the cache
-# nor the persisted RiseUp PAT is ever tracked.
+# Budget Buddy: local cache dir. Defensive so that if BUDGET_BUDDY_CACHE_DIR is
+# ever pointed inside the repo, the cache is never tracked.
 .budget-buddy/
 .budget-buddy-cache/
-riseup-pat
 # Squad: SubSquad activation file (local to this machine)
 .squad-workstream
