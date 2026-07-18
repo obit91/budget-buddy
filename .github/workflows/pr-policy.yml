@@ -1,0 +1,37 @@
+name: PR policy
+
+# Enforces the branch and PR conventions documented in CONTRIBUTING.md.
+# Runs on the PR metadata, so it re-checks when the title is edited.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    name: Branch & title conventions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          echo "Branch: $HEAD_REF"
+          if [[ ! "$HEAD_REF" =~ ^(squad/|dependabot/) ]]; then
+            echo "::error::Branch '$HEAD_REF' must start with 'squad/' (use 'squad/<slug>' or 'squad/<issue-number>-<slug>'). See CONTRIBUTING.md."
+            exit 1
+          fi
+
+      - name: Check PR title (Conventional Commits)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "Title: $PR_TITLE"
+          pattern='^(feat|fix|docs|chore|ci|refactor|test|perf|build|style|revert)(\(.+\))?!?: .+'
+          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+            echo "::error::PR title must follow Conventional Commits, e.g. 'feat: add reset button'. See CONTRIBUTING.md."
+            exit 1
+          fi

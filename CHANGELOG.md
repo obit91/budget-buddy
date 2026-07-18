@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI now runs a **Policy checks** job (`npm run policies`) enforcing syntax-check
+  completeness, a vanilla/loopback-only frontend (no external CDN assets), and
+  `.env` secret hygiene, plus a **PR policy** workflow enforcing `squad/<slug>`
+  branch names and Conventional Commit PR titles.
 - Bulk reset for cash-flow exclusions ("In Cash Flow" state): reset all
   exclusions from the Transactions tab, and reset all categories, all
   merchants, or everything from the Breakdown tab, backed by a new

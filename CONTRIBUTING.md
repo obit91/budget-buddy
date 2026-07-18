@@ -49,21 +49,24 @@ A RiseUp PAT is required for real sync. Set `RISEUP_PAT` in your environment or 
 
 ## Checks and tests
 
-Run both before opening a PR:
+Run all three before opening a PR:
 
 ```bash
-npm run check && npm test
+npm run check && npm test && npm run policies
 ```
 
-`npm run check` syntax-checks the Node and browser JavaScript files. `npm test` runs the `node:test` suite.
+`npm run check` syntax-checks the Node and browser JavaScript files. `npm test` runs the `node:test` suite. `npm run policies` enforces the repository conventions below (syntax-check completeness, vanilla frontend, and `.env` secret hygiene). All three run in CI on every pull request.
 
 ## Branch and PR conventions
 
 - Create a dedicated branch before editing files.
 - Use `squad/<slug>` for branch names, or `squad/<issue-number>-<slug>` when the work is issue-backed.
 - Open PRs against `main`.
+- Use a [Conventional Commits](https://www.conventionalcommits.org/) PR title (e.g. `feat: add reset button`, `ci: enforce policies`).
 - Keep PRs focused, describe user-visible behavior, and link the related issue when one exists.
 - Do not include personal financial data, RiseUp tokens, or raw MCP responses in PR descriptions, screenshots, logs, or fixtures.
+
+Branch names and PR titles are enforced automatically by the **PR policy** workflow (`.github/workflows/pr-policy.yml`).
 
 ## Code style and architecture expectations
 
