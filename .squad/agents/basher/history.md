@@ -12,3 +12,4 @@
 
 - 📌 Team update (2026-07-18T20:06:36.739+03:00): AI insights built-in agent validation now covers Copilot and Claude; all four Claude tiers passed end-to-end smoke through the production runner, and `npm run check` plus `npm test` stayed green (159 total, 157 pass, 2 skipped) — decided by Ohad Beltzer, Rusty, Saul, Danny, Livingston, Basher, Linus
 - 📌 Team update (2026-07-18T22:15:40+03:00): Local cash-flow highlights shipped as a deterministic, privacy-preserving Overview panel from dashboard.insights[]; Danny picked the direction, Saul implemented it, Basher strengthened QA/XSS coverage, and Linus approved the review — decided by Danny, Saul, Basher, Linus
+- 📌 Team update (2026-07-18T22:41:25+03:00): One-command local launcher shipped via `budget-buddy`/`npx .`; fresh clones auto-install missing dependencies and boot the loopback server; `npm run check` and `npm test` passed — decided by Basher
