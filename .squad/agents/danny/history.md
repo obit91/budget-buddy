@@ -17,3 +17,5 @@
 - 📌 Team update (2026-07-18T22:15:40+03:00): Local cash-flow highlights shipped as a deterministic, privacy-preserving Overview panel from dashboard.insights[]; Danny picked the direction, Saul implemented it, Basher strengthened QA/XSS coverage, and Linus approved the review — decided by Danny, Saul, Basher, Linus
 
 - 📌 Team update (2026-07-18T22:41:25+03:00): OSS readiness shipped via PR #30: README/CONTRIBUTING, MIT/package metadata, SECURITY.md, docs/PRIVACY.md, CI workflow, and GitHub issue/PR templates are now in place for public release — decided by Danny, Linus, Basher
+
+- 📌 Team update (2026-07-18T23:48:55+03:00): Squad documentation shipped through `docs/SQUAD.md` and a README "Built with Squad" section, documenting Budget Buddy's Squad usage, `.squad/` layout, team roster, and contributor implications — shipped by Danny

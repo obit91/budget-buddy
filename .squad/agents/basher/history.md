@@ -17,3 +17,5 @@
 - 📌 Team update (2026-07-18T22:41:25+03:00): OSS readiness shipped via PR #30: README/CONTRIBUTING, MIT/package metadata, SECURITY.md, docs/PRIVACY.md, CI workflow, and GitHub issue/PR templates are now in place for public release — decided by Danny, Linus, Basher
 
 - 📌 Team update (2026-07-18T23:22:36+03:00): Dev-only live reload shipped via PR #32; Basher implemented SSE reload behind `BUDGET_BUDDY_LIVE_RELOAD=1`, Windows-safe `npm run dev` wiring, and test/check coverage.
+
+- 📌 Team update (2026-07-18T23:48:55+03:00): Friendly `EADDRINUSE` handling shipped for `npx .` and dev launcher paths: `startServer()` now rejects listen errors with guidance to set `PORT`, direct-run/dev flows exit non-zero gracefully, and `test/startServer.test.js` covers the behavior; `npm run check` and `npm test` passed — shipped by Basher
