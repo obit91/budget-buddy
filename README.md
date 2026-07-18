@@ -1,5 +1,22 @@
-# budget-buddy
-Local cash-flow planning app powered by RiseUp-compatible MCP integrations
+# Budget Buddy
+
+Budget Buddy is a local, privacy-focused cash-flow dashboard for RiseUp users. It runs only on your machine, talks to the RiseUp MCP server with your RiseUp Personal Access Token, caches cash-flow data locally, and shows a dashboard with deterministic highlights plus optional AI-assisted insights.
+
+## Key features
+
+- Local-only web app served on loopback (`http://127.0.0.1:3333` by default).
+- RiseUp MCP sync for budgets and transactions, with a persistent local cache under `~/.budget-buddy/cache`.
+- Dashboard tabs for overview, trends, charts, category and merchant breakdowns, transaction filtering, exclusions, and cache controls.
+- **Cash-flow highlights** computed locally from cached data. No AI setup required.
+- **AI insights** generated only on demand with explicit consent, using a locally installed CLI agent such as GitHub Copilot CLI, Claude CLI, or a custom command.
+- Vanilla frontend: static HTML/CSS/JS, no frontend build step, and no runtime frontend dependencies.
+
+## Requirements
+
+- Node.js 18 or newer.
+- A RiseUp account.
+- A RiseUp Personal Access Token (PAT) with budget read access.
+- Optional for AI insights: GitHub Copilot CLI, Claude CLI, or another non-interactive CLI agent installed locally.
 
 ## Quick start
 
@@ -9,115 +26,97 @@ After cloning, run this from the repository root:
 npx .
 ```
 
-The launcher installs dependencies automatically when needed, then starts the
-local-only site on the printed loopback URL (default `http://127.0.0.1:3333`).
-
-## Local website
-
-Budget Buddy includes a local-only website that reads RiseUp data through the
-RiseUp MCP server and stores a persistent cache on your machine. The first sync
-loads the latest 6 cash-flow months. Later server starts refresh only the latest
-2 months, and the UI includes buttons to load older months or hard-reset the
-transaction cache.
-
-For development, `npm start` still runs the same server once dependencies are
-present. Run `npm test` before contributing changes.
-
-The cache is stored outside the repository at `~/.budget-buddy/cache` by
-default. Set `BUDGET_BUDDY_CACHE_DIR` if you want to use a different local cache
-directory. No RiseUp transactions are committed to git.
-
-Website features:
-
-- transaction history with month and text filters
-- top spending categories and merchants
-- local AI-style cash-flow insights such as spending sinks, trend changes,
-  fixed-vs-variable mix, and budget envelope overruns
-- cache controls for refreshing recent data, loading older months, and hard
-  reset
-
-## RiseUp MCP access
-
-This repo is configured to expose the official RiseUp MCP server to Copilot/Squad as
-the `riseup` MCP server in `.mcp.json` and `.copilot/mcp-config.json`. The local
-website uses the dependency installed by `npm install` rather than downloading an
-MCP package at runtime.
-
-Required local setup:
-
-1. Install/use Node.js 18 or newer.
-2. Create a RiseUp Personal Access Token at
-   `https://input.riseup.co.il/developer/tokens` with the `budget:read` scope.
-3. Start the app with `npm start` and open the local site. On first run it shows
-   a setup screen with short instructions and a single field — paste your token
-   there. The app verifies it and stores it as your user `RISEUP_PAT`
-   environment variable, so you only enter it once. See
-   "In-app token setup (gate)" below.
-
-Do not commit `.env` or any real token. The MCP server inherits `RISEUP_PAT`
-from the user environment.
-
-### In-app token setup (gate)
-
-If `RISEUP_PAT` is not present in the environment when the website starts, the
-app gates on a working token: the frontend shows a setup screen with short
-instructions for creating a token, plus a single field where you paste your
-RiseUp PAT. The backend verifies the token with a lightweight RiseUp MCP call
-and, only if it works, persists it as the current user's `RISEUP_PAT`
-environment variable (a Windows user environment variable, or a managed block in
-your shell profile on POSIX). The token is applied to the running process
-immediately, so the current session works right away; the persisted value is
-inherited by future server starts and the allowlisted MCP child.
-
-The environment variable is the single source of truth — the app keeps **no
-separate cached copy** of the token. This is deliberate: a shadow cache can
-silently drift from the real environment variable, so a rotated token would keep
-failing with no obvious cause. To rotate, re-enter the new token in the gate and
-restart. The token is never returned to the browser, never logged, and never
-written to the repo or `.squad/`. If the connection check fails, the gate shows
-the underlying error log so you can see why.
-
-Backend contract (all routes are loopback-only):
-
-- `GET /api/pat-status` → `{ configured, valid, state }` where `state` is one of
-  `valid`, `invalid`, `missing`, or `error`. Includes a redacted `detail` log
-  line when the check fails. Never includes the token.
-- `POST /api/pat` with `{ "pat": "<token>" }` → `{ ok: true, state: "valid" }`
-  when the token verifies and is persisted to the user environment (with an
-  optional `warning` if the token is active for the session but couldn't be
-  persisted), or `{ ok: false, state, message }` with a generic message and a
-  redacted `log` line when it does not. Invalid input returns `400`.
-
-
-
-- RiseUp MCP responses can contain sensitive personal financial data. Query it
-  only with the account holder's explicit intent.
-- Do not paste raw budgets, transactions, tokens, or exported MCP responses into
-  issues, PRs, docs, logs, or `.squad/` files.
-- Keep `RISEUP_PAT` out of committed files. Use `.env.example` only as a
-  placeholder template; local `.env` files are ignored by git.
-
-Optional:
-
-- `RISEUP_API_BASE` can override the default `https://input.riseup.co.il` for
-  staging/local RiseUp API testing, but it is intentionally not set in repo config.
-
-Available upstream tools in `@riseup-oss/mcp@0.2.0`:
-
-- `get_budget` for current, previous, or `YYYY-MM` monthly cash-flow budgets.
-- `get_transactions` for transaction lookup by cash-flow month, date, and/or
-  merchant substring.
-
-## Verify the MCP integration
-
-After setting `RISEUP_PAT` and restarting Copilot CLI, ask Copilot to make a
-small RiseUp MCP call, for example:
+The launcher installs missing dependencies automatically, then starts Budget Buddy at the printed loopback URL, normally:
 
 ```text
-Sample RiseUp MCP and tell me whether it responds; do not print transaction details.
+http://127.0.0.1:3333
 ```
 
-A working setup should return a valid response from the `riseup` MCP server. MCP
-responses may include sensitive financial data, so keep verification prompts
-limited to connection status or high-level metadata unless you explicitly need
-the details.
+On first run, the app checks `RISEUP_PAT`. If it is missing or invalid, the in-app setup gate explains how to create a RiseUp PAT, verifies the token, applies it to the running server, and saves it as your user `RISEUP_PAT` environment variable when possible.
+
+For development, these commands also work once dependencies are installed:
+
+```bash
+npm start      # run the local server
+npm run dev    # run the local server with Node watch mode
+```
+
+## Configuration
+
+### RiseUp PAT
+
+`RISEUP_PAT` is the single source of truth for RiseUp access. The app never commits it, returns it to the browser, or stores a separate shadow copy in the repository.
+
+To get a PAT:
+
+1. Open the RiseUp developer tokens page: <https://input.riseup.co.il/web/developer/tokens>.
+2. Follow the RiseUp flow to create a Personal Access Token with budget read access.
+3. Either paste it into the in-app setup gate, or set `RISEUP_PAT` before starting Budget Buddy.
+
+Examples:
+
+```powershell
+# Current PowerShell session only
+$env:RISEUP_PAT = '<your-riseup-pat>'
+
+# Persist for future Windows sessions
+[Environment]::SetEnvironmentVariable('RISEUP_PAT', '<your-riseup-pat>', 'User')
+```
+
+```bash
+# Current POSIX shell session only
+export RISEUP_PAT='<your-riseup-pat>'
+```
+
+Other useful settings:
+
+- `PORT` changes the loopback port from `3333`.
+- `BUDGET_BUDDY_CACHE_DIR` changes the local cache directory from `~/.budget-buddy/cache`.
+
+### Optional AI insights agent
+
+AI insights are optional. Configure them in the app by selecting a built-in agent or adding a custom CLI command.
+
+Built-in agents:
+
+- GitHub Copilot CLI (`copilot`), if installed.
+- Claude CLI (`claude`), if installed.
+
+Custom agents can also be supplied with environment overrides:
+
+- `BUDGET_BUDDY_INSIGHTS_CMD` — command to run.
+- `BUDGET_BUDDY_INSIGHTS_ARGS` — JSON array of string arguments.
+
+## How insights work
+
+Budget Buddy has two separate insight surfaces:
+
+1. **Cash-flow highlights** are deterministic and local. They are computed from the dashboard cache and exclusions, then rendered immediately in the Overview tab. They cover patterns such as top spending categories, repeated merchants, trend changes, fixed-vs-variable mix, and envelope overruns.
+2. **AI insights** are blank until you select an agent, consent, and click generate. The server builds an aggregate-only summary for the selected Transactions range and passes it to the configured CLI agent. The summary includes totals, top categories and merchants, monthly income/expense figures, and over-budget envelopes. It does not include raw transactions, account numbers, or credentials. `RISEUP_PAT` is excluded from the child process environment.
+
+AI output is a review aid, not financial advice, and depends on the agent you choose.
+
+## Privacy and security summary
+
+- The server binds to `127.0.0.1` and API requests are restricted to loopback hosts/origins.
+- RiseUp data is cached locally under `~/.budget-buddy/cache` by default.
+- Budget Buddy does not include usage reporting or a hosted backend.
+- The frontend uses local static assets only.
+- Keep `RISEUP_PAT`, raw transactions, and exported RiseUp responses out of issues, PRs, logs, and committed files.
+
+For vulnerability reporting and supported security expectations, see [SECURITY.md](SECURITY.md).
+
+## Validate changes
+
+```bash
+npm run check
+npm test
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style expectations, PR conventions, and issue-reporting guidance.
+
+## License
+
+Budget Buddy is released under the [MIT License](LICENSE).

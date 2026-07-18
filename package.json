@@ -2,6 +2,7 @@
   "name": "budget-buddy",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Local cash-flow dashboard powered by RiseUp MCP",
   "type": "module",
   "bin": {
