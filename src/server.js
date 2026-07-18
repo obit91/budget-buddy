@@ -20,6 +20,15 @@ import {
 } from "./exclusions.js";
 import { getBudget, getTransactions, resetRiseUpClient, verifyRiseUpPat } from "./riseupMcpClient.js";
 import { applyPatToEnv, loadStoredPatIntoEnv, writeStoredPat } from "./patStore.js";
+import {
+  getInsightsConfig,
+  validateInsightsConfigInput,
+  writeInsightsConfig,
+} from "./insightsConfig.js";
+import { resolveInsightsRange } from "./insightsRange.js";
+import { buildInsightsContext } from "./insightsContext.js";
+import { runInsightsAgent } from "./insightsAgent.js";
+import { buildInsightsPrompt, parseInsightsResponse } from "./insightsPrompt.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
@@ -36,6 +45,10 @@ let syncState = {
   finishedAt: null,
   error: null,
 };
+
+// Single in-flight guard for AI-insights generation: a second click while one is
+// running gets a busy response rather than spawning a second agent child.
+const insightsGenerationState = { running: false };
 
 const server = http.createServer(async (request, response) => {
   try {
@@ -121,6 +134,31 @@ async function handleApi(request, response, url) {
     const syncRequest = validateSyncRequest(body);
     const result = await syncCache(syncRequest);
     sendJson(response, 200, result);
+    return;
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/insights/config") {
+    const config = await getInsightsConfig();
+    sendJson(response, 200, {
+      configured: config.configured,
+      label: config.configured ? config.label : null,
+      source: config.source,
+    });
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/insights/config") {
+    const body = await readJsonBody(request);
+    const validated = validateInsightsConfigInput(body);
+    const saved = await writeInsightsConfig(validated);
+    sendJson(response, 200, { ok: true, configured: true, label: saved.label });
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/insights/generate") {
+    const body = await readJsonBody(request);
+    const result = await handleInsightsGenerate(body);
+    sendJson(response, result.status, result.body);
     return;
   }
 
@@ -303,6 +341,119 @@ export async function handlePatSubmission(body, deps = {}) {
           : "Could not verify the RiseUp token right now. Try again shortly.",
     },
   };
+}
+
+export async function handleInsightsGenerate(body, deps = {}) {
+  const {
+    getConfig = getInsightsConfig,
+    loadCache = readCache,
+    loadExclusions = readExclusions,
+    resolveRange = resolveInsightsRange,
+    buildContext = buildInsightsContext,
+    buildPrompt = buildInsightsPrompt,
+    runAgent = runInsightsAgent,
+    parseResponse = parseInsightsResponse,
+    now = () => new Date().toISOString(),
+    state = insightsGenerationState,
+  } = deps;
+
+  if (body?.consent !== true) {
+    return { status: 400, body: { error: "consent_required" } };
+  }
+
+  const config = await getConfig();
+  if (!config.configured) {
+    return {
+      status: 200,
+      body: {
+        state: "not_configured",
+        generatedAt: now(),
+        range: null,
+        agent: null,
+        insights: [],
+        raw: "",
+        message: "No AI insights agent is configured yet.",
+      },
+    };
+  }
+
+  let range;
+  try {
+    range = resolveRange(body?.range);
+  } catch (error) {
+    if (error && error.code === "INVALID_RANGE") {
+      return {
+        status: 400,
+        body: {
+          state: "invalid_range",
+          generatedAt: now(),
+          range: null,
+          agent: { label: config.label },
+          insights: [],
+          raw: "",
+          message: "The requested date range is not valid.",
+        },
+      };
+    }
+    throw error;
+  }
+
+  // Single in-flight guard: the check + set below run synchronously with no
+  // await between them, so a concurrent request cannot slip past.
+  if (state.running) {
+    return {
+      status: 409,
+      body: {
+        state: "busy",
+        generatedAt: now(),
+        range: { start: range.start, end: range.end, label: range.label },
+        agent: { label: config.label },
+        insights: [],
+        raw: "",
+        message: "An insights generation is already running. Try again shortly.",
+      },
+    };
+  }
+  state.running = true;
+
+  try {
+    const [cache, exclusions] = await Promise.all([loadCache(), loadExclusions()]);
+    const context = buildContext(cache, exclusions, range);
+    const prompt = buildPrompt(context);
+    const result = await runAgent(config, prompt);
+    const generatedAt = now();
+    const envelopeRange = { start: range.start, end: range.end, label: range.label };
+
+    if (result.state !== "ok") {
+      return {
+        status: 200,
+        body: {
+          state: result.state,
+          generatedAt,
+          range: envelopeRange,
+          agent: { label: config.label },
+          insights: [],
+          raw: "",
+          message: result.message,
+        },
+      };
+    }
+
+    const parsed = parseResponse(result.stdout);
+    return {
+      status: 200,
+      body: {
+        state: "ok",
+        generatedAt,
+        range: envelopeRange,
+        agent: { label: config.label },
+        insights: parsed.insights,
+        raw: parsed.raw,
+      },
+    };
+  } finally {
+    state.running = false;
+  }
 }
 
 export function isTrustedLocalRequest(request) {

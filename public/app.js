@@ -5,6 +5,7 @@ import {
   getTransactionCategories,
   sortTransactions,
 } from "./transactionFilters.js";
+import { resolveInsightsRange, buildGenerateLabel } from "./insightsView.js";
 import { countExclusions, formatExclusionSummary } from "./exclusions.js";
 import {
   buildCumulativeSeries,
@@ -51,6 +52,13 @@ let pendingCustomDateRange = "";
 const pendingExclusions = new Set();
 let toastTimer = null;
 
+// AI insights panel state (independent of the deterministic dashboard render).
+let insightsConfigured = false;
+let insightsAgentLabel = null;
+let insightsSetupOpen = false;
+let insightsGenerating = false;
+const INSIGHTS_CONSENT_KEY = "budget-buddy.insights.consent";
+
 const rangePresetLabels = {
   "1d": "1 day back",
   "1w": "1 week back",
@@ -73,6 +81,19 @@ const elements = {
   exclusionSummary: document.querySelector("#exclusionSummary"),
   toast: document.querySelector("#toast"),
   insights: document.querySelector("#insights"),
+  insightsStatus: document.querySelector("#insightsStatus"),
+  insightsControls: document.querySelector("#insightsControls"),
+  insightsConsent: document.querySelector("#insightsConsent"),
+  generateInsightsButton: document.querySelector("#generateInsightsButton"),
+  generateInsightsLabel: document.querySelector("#generateInsightsLabel"),
+  insightsConfigureButton: document.querySelector("#insightsConfigureButton"),
+  insightsAgentNote: document.querySelector("#insightsAgentNote"),
+  insightsSetupForm: document.querySelector("#insightsSetupForm"),
+  insightsCommand: document.querySelector("#insightsCommand"),
+  insightsArgs: document.querySelector("#insightsArgs"),
+  insightsLabel: document.querySelector("#insightsLabel"),
+  insightsSetupError: document.querySelector("#insightsSetupError"),
+  insightsSetupCancel: document.querySelector("#insightsSetupCancel"),
   categories: document.querySelector("#categories"),
   merchants: document.querySelector("#merchants"),
   monthlyTrends: document.querySelector("#monthlyTrends"),
@@ -150,6 +171,12 @@ for (const sortButton of elements.sortButtons) {
 for (const exclusionContainer of [elements.transactions, elements.categories, elements.merchants]) {
   exclusionContainer.addEventListener("change", onExclusionToggleChange);
 }
+
+elements.insightsConsent.addEventListener("change", onInsightsConsentChange);
+elements.generateInsightsButton.addEventListener("click", handleGenerateInsights);
+elements.insightsConfigureButton.addEventListener("click", openInsightsSetup);
+elements.insightsSetupCancel.addEventListener("click", closeInsightsSetup);
+elements.insightsSetupForm.addEventListener("submit", handleInsightsConfigSubmit);
 
 setupChartTooltips();
 
@@ -249,6 +276,7 @@ async function enterApp() {
 
   setDefaultDateRange();
   updateDateFilterVisibility();
+  await initInsights();
   setInterval(refreshStatus, 3000);
 }
 
@@ -404,7 +432,6 @@ function renderDashboard() {
   elements.transactionSummary.textContent = `${dashboard.summary.transactionCount} transactions cached`;
 
   renderAnalysisContext();
-  renderInsights();
   renderRankList(elements.categories, dashboard.categories, "category");
   renderRankList(elements.merchants, dashboard.merchants, "merchant");
   renderMonthlyTrends();
@@ -433,22 +460,391 @@ function renderAnalysisContext() {
     : "Data is cached locally and reflects the latest synced months.";
 }
 
-function renderInsights() {
-  elements.insights.innerHTML = "";
+// ── AI insights panel ────────────────────────────────────────────────────────
+// Blank on entry: the panel never auto-populates. On load we only ask the server
+// whether an agent is configured (never the agent itself), then show the idle
+// generate control or the setup form. The agent runs only when the user clicks.
 
-  if (dashboard.insights.length === 0) {
-    elements.insights.innerHTML = `<div class="insight"><strong>No observations yet</strong><p>Sync RiseUp data to see cash-flow observations.</p></div>`;
+async function initInsights() {
+  applyStoredConsent();
+  updateInsightsRangeLabel();
+  updateInsightsAgentNote();
+
+  try {
+    const config = await fetchJson("/api/insights/config");
+    insightsConfigured = Boolean(config.configured);
+    insightsAgentLabel = config.label || null;
+  } catch {
+    insightsConfigured = false;
+    insightsAgentLabel = null;
+  }
+
+  insightsSetupOpen = false;
+  hideInsightsResults();
+  setInsightsStatus("", "");
+  renderInsightsPanel();
+  updateInsightsAgentNote();
+}
+
+function getInsightsSelection() {
+  return {
+    dateMode: getDateMode(),
+    month: elements.monthFilter.value,
+    rangePreset: elements.rangePresetFilter.value,
+    customDateRange: elements.customDateRangeFilter.value,
+  };
+}
+
+function currentInsightsRange() {
+  return resolveInsightsRange(getInsightsSelection());
+}
+
+function updateInsightsRangeLabel() {
+  if (!elements.generateInsightsLabel) {
+    return;
+  }
+  elements.generateInsightsLabel.textContent = buildGenerateLabel(currentInsightsRange());
+}
+
+function updateInsightsAgentNote() {
+  const agent = insightsConfigured && insightsAgentLabel ? insightsAgentLabel : "your configured agent";
+  elements.insightsAgentNote.textContent = insightsConfigured
+    ? `Sends an aggregate summary of the selected range to ${agent}, which may be an external service.`
+    : "No agent is set up yet. Add one below to start generating insights.";
+}
+
+function renderInsightsPanel() {
+  const showSetup = !insightsConfigured || insightsSetupOpen;
+  elements.insightsControls.hidden = showSetup;
+  elements.insightsSetupForm.hidden = !showSetup;
+  elements.insightsSetupCancel.hidden = !insightsConfigured;
+  elements.insightsConfigureButton.textContent = insightsAgentLabel
+    ? `Change agent · ${insightsAgentLabel}`
+    : "Change agent";
+}
+
+function onInsightsConsentChange() {
+  storeConsent(elements.insightsConsent.checked);
+  syncGenerateAvailability();
+}
+
+function insightsConsentAccepted() {
+  return elements.insightsConsent.checked;
+}
+
+function syncGenerateAvailability() {
+  elements.generateInsightsButton.disabled = insightsGenerating || !insightsConsentAccepted();
+}
+
+function setInsightsGenerating(generating) {
+  insightsGenerating = generating;
+  elements.generateInsightsButton.classList.toggle("is-generating", generating);
+  elements.generateInsightsButton.setAttribute("aria-busy", String(generating));
+  syncGenerateAvailability();
+}
+
+function setInsightsStatus(message, tone) {
+  elements.insightsStatus.textContent = message || "";
+  elements.insightsStatus.hidden = !message;
+  elements.insightsStatus.className = tone
+    ? `ai-insights__status ai-insights__status--${tone}`
+    : "ai-insights__status";
+}
+
+async function handleGenerateInsights() {
+  if (insightsGenerating || !insightsConfigured) {
     return;
   }
 
-  for (const insight of dashboard.insights) {
-    const article = document.createElement("article");
-    article.className = "insight";
-    article.innerHTML = `
-      <strong>${escapeHtml(insight.title)}</strong>
+  if (!insightsConsentAccepted()) {
+    setInsightsStatus("Tick the consent box above before generating.", "error");
+    elements.insightsConsent.focus();
+    return;
+  }
+
+  const resolved = currentInsightsRange();
+  if (!resolved.start || !resolved.end) {
+    setInsightsStatus(
+      "That date range isn't complete. Fix the custom range on the Transactions tab, then try again.",
+      "error",
+    );
+    return;
+  }
+
+  setInsightsGenerating(true);
+  setInsightsStatus(`Generating insights for ${resolved.label}…`, "loading");
+
+  try {
+    const { body } = await requestInsights({
+      range: {
+        mode: resolved.mode,
+        preset: resolved.preset,
+        month: resolved.month,
+        start: resolved.start,
+        end: resolved.end,
+        label: resolved.label,
+      },
+      consent: true,
+    });
+    applyInsightsResult(body, resolved);
+  } catch (error) {
+    setInsightsStatus(error.message || "Could not reach the insights service. Try again.", "error");
+  } finally {
+    setInsightsGenerating(false);
+  }
+}
+
+// The generate endpoint carries meaning in its `state` field even on 400/409,
+// so (unlike fetchJson) we read the JSON body regardless of HTTP status.
+async function requestInsights(payload) {
+  const response = await fetch("/api/insights/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+
+  return { status: response.status, body };
+}
+
+function applyInsightsResult(body, resolved) {
+  if (body && body.error === "consent_required") {
+    elements.insightsConsent.checked = false;
+    storeConsent(false);
+    syncGenerateAvailability();
+    setInsightsStatus("Consent is required before generating. Tick the box and try again.", "error");
+    return;
+  }
+
+  if (body && body.agent && body.agent.label) {
+    insightsAgentLabel = body.agent.label;
+    updateInsightsAgentNote();
+    renderInsightsPanel();
+  }
+
+  switch (body && body.state) {
+    case "ok":
+      renderInsightsSuccess(body, resolved);
+      break;
+    case "not_configured":
+      insightsConfigured = false;
+      insightsSetupOpen = false;
+      insightsAgentLabel = null;
+      hideInsightsResults();
+      updateInsightsAgentNote();
+      renderInsightsPanel();
+      setInsightsStatus("Set up an agent below to generate insights.", "");
+      break;
+    case "agent_error":
+      setInsightsStatus(`${body.message || "The agent couldn't complete the request."} You can retry.`, "error");
+      break;
+    case "timeout":
+      setInsightsStatus(`${body.message || "The agent timed out."} You can retry.`, "error");
+      break;
+    case "invalid_range":
+      setInsightsStatus(
+        body.message || "That date range isn't valid. Adjust it on the Transactions tab and retry.",
+        "error",
+      );
+      break;
+    case "busy":
+      setInsightsStatus(
+        body.message || "A generation is already running. Wait for it to finish, then retry.",
+        "error",
+      );
+      break;
+    default:
+      setInsightsStatus((body && body.message) || "Could not generate insights right now.", "error");
+  }
+}
+
+function renderInsightsSuccess(body, resolved) {
+  const insights = Array.isArray(body.insights) ? body.insights : [];
+  const raw = typeof body.raw === "string" ? body.raw : "";
+
+  if (insights.length > 0) {
+    renderInsightCards(insights);
+    const count = insights.length;
+    setInsightsStatus(
+      `Generated ${count} observation${count === 1 ? "" : "s"} for ${resolved.label}.`,
+      "ok",
+    );
+    return;
+  }
+
+  if (raw.trim() !== "") {
+    renderInsightsRaw(raw);
+    setInsightsStatus(`Generated for ${resolved.label}. Showing the agent's response.`, "ok");
+    return;
+  }
+
+  renderInsightsEmpty();
+  setInsightsStatus(`The agent returned no observations for ${resolved.label}.`, "ok");
+}
+
+function renderInsightCards(insights) {
+  elements.insights.innerHTML = "";
+  for (const insight of insights) {
+    elements.insights.insertAdjacentHTML("beforeend", insightCardMarkup(insight));
+  }
+  elements.insights.hidden = false;
+}
+
+function insightCardMarkup(insight) {
+  const severity = ["info", "watch", "alert"].includes(insight.severity) ? insight.severity : null;
+  const severityClass = severity ? ` insight--${severity}` : "";
+  const rawAmount = insight.amount;
+  const hasAmount =
+    rawAmount !== null && rawAmount !== undefined && Number.isFinite(Number(rawAmount));
+  const amountMarkup = hasAmount
+    ? `<span class="insight__amount">${shekel.format(Number(rawAmount))}</span>`
+    : "";
+
+  return `
+    <article class="insight${severityClass}">
+      <div class="insight__head">
+        <strong>${escapeHtml(insight.title)}</strong>
+        ${amountMarkup}
+      </div>
       <p>${escapeHtml(insight.body)}</p>
-    `;
-    elements.insights.append(article);
+    </article>
+  `;
+}
+
+function renderInsightsRaw(raw) {
+  elements.insights.innerHTML = `
+    <article class="insight insight--raw">
+      <strong>Agent response</strong>
+      <p>${escapeHtml(raw)}</p>
+    </article>
+  `;
+  elements.insights.hidden = false;
+}
+
+function renderInsightsEmpty() {
+  elements.insights.innerHTML = `
+    <article class="insight insight--raw">
+      <strong>No observations</strong>
+      <p>The agent didn't return any observations for this range. Try a wider date range or retry.</p>
+    </article>
+  `;
+  elements.insights.hidden = false;
+}
+
+function hideInsightsResults() {
+  elements.insights.innerHTML = "";
+  elements.insights.hidden = true;
+}
+
+function openInsightsSetup() {
+  insightsSetupOpen = true;
+  clearInsightsSetupError();
+  renderInsightsPanel();
+  elements.insightsCommand.focus();
+}
+
+function closeInsightsSetup() {
+  if (!insightsConfigured) {
+    return;
+  }
+  insightsSetupOpen = false;
+  clearInsightsSetupError();
+  renderInsightsPanel();
+}
+
+async function handleInsightsConfigSubmit(event) {
+  event.preventDefault();
+
+  const command = elements.insightsCommand.value.trim();
+  if (command === "") {
+    showInsightsSetupError("Enter the command that runs your agent.");
+    elements.insightsCommand.focus();
+    return;
+  }
+
+  const args = elements.insightsArgs.value.trim()
+    ? elements.insightsArgs.value.trim().split(/\s+/).filter(Boolean)
+    : [];
+  const label = elements.insightsLabel.value.trim();
+  const payload = { command, args };
+  if (label) {
+    payload.label = label;
+  }
+
+  clearInsightsSetupError();
+  setInsightsSetupSubmitting(true);
+
+  try {
+    const result = await fetchJson("/api/insights/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    insightsConfigured = true;
+    insightsAgentLabel = (result && result.label) || label || command;
+    insightsSetupOpen = false;
+    elements.insightsSetupForm.reset();
+    hideInsightsResults();
+    updateInsightsAgentNote();
+    renderInsightsPanel();
+    updateInsightsRangeLabel();
+    setInsightsStatus(`Agent “${insightsAgentLabel}” is ready. Generate insights whenever you like.`, "ok");
+  } catch (error) {
+    showInsightsSetupError(error.message || "Could not save the agent. Check the command and try again.");
+  } finally {
+    setInsightsSetupSubmitting(false);
+  }
+}
+
+function setInsightsSetupSubmitting(submitting) {
+  const submit = elements.insightsSetupForm.querySelector("#insightsSetupSubmit");
+  if (submit) {
+    submit.disabled = submitting;
+    submit.textContent = submitting ? "Saving…" : "Save agent";
+  }
+}
+
+function showInsightsSetupError(message) {
+  elements.insightsSetupError.textContent = message;
+  elements.insightsSetupError.hidden = false;
+}
+
+function clearInsightsSetupError() {
+  elements.insightsSetupError.textContent = "";
+  elements.insightsSetupError.hidden = true;
+}
+
+function applyStoredConsent() {
+  const accepted = readStoredConsent();
+  elements.insightsConsent.checked = accepted;
+  syncGenerateAvailability();
+}
+
+function readStoredConsent() {
+  try {
+    return window.localStorage.getItem(INSIGHTS_CONSENT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function storeConsent(accepted) {
+  try {
+    if (accepted) {
+      window.localStorage.setItem(INSIGHTS_CONSENT_KEY, "1");
+    } else {
+      window.localStorage.removeItem(INSIGHTS_CONSENT_KEY);
+    }
+  } catch {
+    // localStorage may be unavailable (private mode); consent still holds for
+    // this session via the checkbox state, so we silently continue.
   }
 }
 
@@ -700,6 +1096,7 @@ function updateRangeDialogState() {
 
 function updateDateFilterSummary() {
   updateRangeSelectionText();
+  updateInsightsRangeLabel();
 }
 
 function updateRangeSelectionText() {
