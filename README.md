@@ -32,6 +32,19 @@ The launcher installs missing dependencies automatically, then starts Budget Bud
 http://127.0.0.1:3333
 ```
 
+`npx .` runs in the foreground; press `Ctrl+C` to stop it. To run Budget Buddy in the background and get your prompt back, use the lifecycle commands:
+
+```bash
+npx . start      # start the server in the background
+npx . status     # show whether the background server is running
+npx . stop       # stop the background server
+npx . restart    # restart the background server (alias: npx . reload)
+npx . dev        # run in the foreground with hot reload + live reload
+npx . help       # list all commands
+```
+
+`start` and `restart` install missing dependencies automatically, run the server detached on the loopback URL, and record the process id and port under `.runtime/` (git-ignored) so `stop`, `restart`, and `status` can find it. Set `PORT` before `start` to use a non-default port.
+
 On first run, the app checks `RISEUP_PAT`. If it is missing or invalid, the in-app setup gate explains how to create a RiseUp PAT, verifies the token, applies it to the running server, and saves it as your user `RISEUP_PAT` environment variable when possible.
 
 For development, these commands also work once dependencies are installed:
@@ -41,7 +54,7 @@ npm start      # run the local server
 npm run dev    # run the local server with dev-only live reload
 ```
 
-`npm run dev` auto-refreshes the browser on `src/` or `public/` changes. It sets `BUDGET_BUDDY_LIVE_RELOAD=1`, which mounts a loopback-only SSE endpoint, watches `public/`, and injects a tiny client script; `src/` changes restart the server via Node `--watch` and reload on reconnect. This is full-page live reload, not HMR, and `npm start`/`npx .` do not enable the endpoint, watcher, or script.
+`npm run dev` (equivalent to `npx . dev`) auto-refreshes the browser on `src/` or `public/` changes. It sets `BUDGET_BUDDY_LIVE_RELOAD=1`, which mounts a loopback-only SSE endpoint, watches `public/`, and injects a tiny client script; `src/` changes restart the server via Node `--watch` and reload on reconnect. This is full-page live reload, not HMR, and `npm start`/`npx .`/`npx . start` do not enable the endpoint, watcher, or script.
 
 ## Configuration
 

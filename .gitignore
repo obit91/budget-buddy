@@ -16,5 +16,8 @@ node_modules/
 # ever pointed inside the repo, the cache is never tracked.
 .budget-buddy/
 .budget-buddy-cache/
+# Budget Buddy: background-server runtime state (PID/port record and server log)
+# written by `npx . start` / `stop` / `restart`.
+.runtime/
 # Squad: SubSquad activation file (local to this machine)
 .squad-workstream

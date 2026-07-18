@@ -27,7 +27,19 @@ npm start
 npm run dev
 ```
 
-Use `npm run dev` for dev-only live reload: browser pages full-refresh automatically after `src/` or `public/` changes. `npm start` and `npx .` do not enable the live-reload endpoint, watcher, or injected script.
+The launcher also exposes background lifecycle commands so you can run the server without holding a terminal open:
+
+```bash
+npx . start      # start the server in the background
+npx . stop       # stop the background server
+npx . restart    # restart it (alias: npx . reload)
+npx . status     # report whether it is running
+npx . dev        # foreground hot reload + live reload (same as npm run dev)
+```
+
+Background runs record their pid and port under `.runtime/` (git-ignored). Bare `npx .` and `npx . dev` stay in the foreground.
+
+Use `npm run dev` (or `npx . dev`) for dev-only live reload: browser pages full-refresh automatically after `src/` or `public/` changes. `npm start` and `npx .` do not enable the live-reload endpoint, watcher, or injected script.
 
 A RiseUp PAT is required for real sync. Set `RISEUP_PAT` in your environment or paste it into the in-app setup gate. Never commit real tokens, raw transactions, or exported RiseUp responses.
 
