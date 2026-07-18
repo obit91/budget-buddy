@@ -12,6 +12,7 @@ import {
   buildCategoryTimeSeries,
   countCompletedMonths,
 } from "./charts.js";
+import { resolveGateView, setupNoticeForState, PAT_VIEWS } from "./patGateView.js";
 
 const shekel = new Intl.NumberFormat("he-IL", {
   style: "currency",
@@ -20,8 +21,8 @@ const shekel = new Intl.NumberFormat("he-IL", {
 });
 
 // Charts tab: geometry, palette, and formatters. Declared here (not beside the
-// chart functions at the bottom) so they are initialized before the top-level
-// `await refresh()` triggers the first renderCharts() pass.
+// chart functions at the bottom) so they are initialized before the first
+// refresh()/renderCharts() pass that runs once the PAT gate lets the app in.
 const CHART = { w: 720, h: 300, pad: { top: 22, right: 22, bottom: 48, left: 68 } };
 const PLOT_W = CHART.w - CHART.pad.left - CHART.pad.right;
 const PLOT_H = CHART.h - CHART.pad.top - CHART.pad.bottom;
@@ -152,10 +153,183 @@ for (const exclusionContainer of [elements.transactions, elements.categories, el
 
 setupChartTooltips();
 
-await refresh();
-setDefaultDateRange();
-updateDateFilterVisibility();
-setInterval(refreshStatus, 3000);
+const gate = {
+  root: document.querySelector("#patGate"),
+  form: document.querySelector("#patForm"),
+  input: document.querySelector("#patInput"),
+  toggle: document.querySelector("#patToggle"),
+  submit: document.querySelector("#patSubmit"),
+  submitLabel: document.querySelector("#patSubmitLabel"),
+  error: document.querySelector("#patError"),
+  retry: document.querySelector("#patRetry"),
+};
+
+gate.form.addEventListener("submit", handlePatSubmit);
+gate.toggle.addEventListener("click", togglePatVisibility);
+gate.retry.addEventListener("click", handleGateRetry);
+
+let dashboardStarted = false;
+
+await bootGate();
+
+// Boot gate: verify the RiseUp PAT before touching any dashboard data. The
+// dashboard (status polling, /api/dashboard, sync) is only initialized once the
+// token is confirmed valid.
+async function bootGate() {
+  setView("boot");
+  await evaluatePatStatus();
+}
+
+async function evaluatePatStatus() {
+  let status;
+  try {
+    status = await fetchJson("/api/pat-status");
+  } catch {
+    showGateError();
+    return;
+  }
+
+  applyPatState(status && status.state);
+}
+
+function applyPatState(state) {
+  const view = resolveGateView(state);
+
+  if (view === PAT_VIEWS.APP) {
+    void enterApp();
+    return;
+  }
+
+  if (view === PAT_VIEWS.ERROR) {
+    showGateError();
+    return;
+  }
+
+  showSetup(state);
+}
+
+function setView(view) {
+  document.body.dataset.view = view;
+}
+
+function showSetup(state) {
+  setView("setup");
+  const notice = setupNoticeForState(state);
+  if (notice) {
+    showFieldError(notice);
+  } else {
+    clearFieldError();
+  }
+  focusWhenVisible(gate.input);
+}
+
+function showGateError() {
+  setView("error");
+  focusWhenVisible(gate.retry);
+}
+
+async function handleGateRetry() {
+  await bootGate();
+}
+
+async function enterApp() {
+  setView("app");
+  if (dashboardStarted) {
+    return;
+  }
+  dashboardStarted = true;
+
+  try {
+    await refresh();
+  } catch (error) {
+    elements.syncState.textContent = "Needs attention";
+    elements.syncState.className = "pill error";
+    elements.cacheStatus.textContent = error.message || "Could not load local data.";
+  }
+
+  setDefaultDateRange();
+  updateDateFilterVisibility();
+  setInterval(refreshStatus, 3000);
+}
+
+async function handlePatSubmit(event) {
+  event.preventDefault();
+
+  // Read the token into a local variable so it never lives in module state.
+  let pat = gate.input.value;
+  if (!pat || pat.trim() === "") {
+    showFieldError("Enter your RiseUp Personal Access Token to continue.");
+    gate.input.focus();
+    return;
+  }
+
+  clearFieldError();
+  setSubmitting(true);
+  let entered = false;
+
+  try {
+    const result = await fetchJson("/api/pat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pat }),
+    });
+
+    if (result && result.ok && result.state === "valid") {
+      entered = true;
+      await enterApp();
+      return;
+    }
+
+    showFieldError((result && result.message) || "That RiseUp token could not be verified. Try again.");
+  } catch (error) {
+    // 400 (bad input) or a network failure. fetchJson throws with the server message.
+    showFieldError(error.message || "Could not submit the token right now. Try again.");
+  } finally {
+    // Always clear the token from the field and memory once the request resolves.
+    gate.input.value = "";
+    pat = null;
+    setSubmitting(false);
+    if (!entered) {
+      gate.input.focus();
+    }
+  }
+}
+
+function togglePatVisibility() {
+  const reveal = gate.input.type === "password";
+  gate.input.type = reveal ? "text" : "password";
+  gate.toggle.textContent = reveal ? "Hide" : "Show";
+  gate.toggle.setAttribute("aria-pressed", String(reveal));
+  gate.input.focus();
+}
+
+function setSubmitting(submitting) {
+  gate.submit.disabled = submitting;
+  gate.input.disabled = submitting;
+  gate.toggle.disabled = submitting;
+  gate.root.classList.toggle("is-submitting", submitting);
+  gate.submitLabel.textContent = submitting ? "Verifying…" : "Verify & continue";
+  gate.form.setAttribute("aria-busy", String(submitting));
+}
+
+function showFieldError(message) {
+  gate.error.textContent = message;
+  gate.error.hidden = false;
+  gate.input.setAttribute("aria-invalid", "true");
+}
+
+function clearFieldError() {
+  gate.error.textContent = "";
+  gate.error.hidden = true;
+  gate.input.removeAttribute("aria-invalid");
+}
+
+function focusWhenVisible(element) {
+  if (!element) {
+    return;
+  }
+  window.requestAnimationFrame(() => element.focus());
+}
 
 async function refresh() {
   const [status, nextDashboard] = await Promise.all([
@@ -708,7 +882,7 @@ function monthKey(date) {
  * the pure data reshaping lives in charts.js. All series honor exclusions
  * (monthly is pre-excluded; category series filters excluded transactions).
  * Chart constants/formatters are declared near the top of the module because
- * they are read during the top-level `await refresh()` render pass.
+ * they are read during the first refresh() render pass after the PAT gate.
  */
 
 function renderCharts() {

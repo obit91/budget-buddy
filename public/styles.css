@@ -1486,3 +1486,213 @@ tr.is-excluded .amount {
     transition: none;
   }
 }
+
+/* --- RiseUp PAT boot gate --- */
+body:not([data-view="app"]) .hero,
+body:not([data-view="app"]) main {
+  display: none !important;
+}
+
+.pat-gate {
+  display: none;
+}
+
+body:not([data-view="app"]) .pat-gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: clamp(20px, 5vw, 64px);
+}
+
+.pat-gate__panel {
+  width: min(560px, 100%);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: var(--radius);
+  padding: clamp(28px, 5vw, 48px);
+  background: var(--surface-strong);
+  box-shadow: var(--shadow);
+}
+
+.pat-gate__view {
+  display: none;
+}
+
+body[data-view="boot"] .pat-gate__view--loading,
+body[data-view="setup"] .pat-gate__view--setup,
+body[data-view="error"] .pat-gate__view--error {
+  display: block;
+}
+
+.pat-gate__title {
+  margin-bottom: 16px;
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  line-height: 1.02;
+}
+
+.pat-gate__lead {
+  max-width: 46ch;
+  margin-bottom: 20px;
+  color: var(--muted);
+  font-size: 1.02rem;
+  line-height: 1.6;
+}
+
+.pat-gate__assurances {
+  margin: 0 0 26px;
+  padding: 18px 20px 18px 40px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--blue-soft);
+  color: var(--text);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.pat-gate__assurances li + li {
+  margin-top: 8px;
+}
+
+.pat-gate__assurances code,
+.pat-gate__alt code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(23, 32, 51, 0.08);
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.86em;
+}
+
+.pat-form {
+  display: grid;
+  gap: 10px;
+}
+
+.pat-form__label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pat-form__field {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pat-form__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 14px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--text);
+  outline: none;
+}
+
+.pat-form__input:focus {
+  border-color: rgba(31, 77, 122, 0.48);
+  box-shadow: 0 0 0 4px rgba(31, 77, 122, 0.1);
+}
+
+.pat-form__input[aria-invalid="true"] {
+  border-color: rgba(180, 35, 24, 0.5);
+  box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.1);
+}
+
+.pat-form__toggle {
+  flex: 0 0 auto;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid rgba(31, 77, 122, 0.16);
+  border-radius: 14px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 850;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.pat-form__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.pat-form__error {
+  margin: 2px 0 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.pat-form__submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  margin-top: 12px;
+  border-radius: 16px;
+}
+
+.pat-form__spinner,
+.pat-gate__spinner {
+  display: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: pat-spin 720ms linear infinite;
+}
+
+.pat-gate__spinner {
+  display: inline-block;
+  width: 34px;
+  height: 34px;
+  margin: 6px 0 18px;
+  border: 3px solid rgba(31, 77, 122, 0.18);
+  border-top-color: var(--blue);
+}
+
+.pat-gate.is-submitting .pat-form__spinner {
+  display: inline-block;
+}
+
+.pat-gate__alt {
+  margin: 26px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.pat-gate__actions {
+  margin-top: 24px;
+}
+
+.pat-gate__retry {
+  height: 52px;
+  padding: 0 26px;
+  border-radius: 16px;
+}
+
+@keyframes pat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pat-form__spinner,
+  .pat-gate__spinner {
+    animation: none;
+  }
+}
