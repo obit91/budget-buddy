@@ -47,6 +47,11 @@
 **What:** AI insights supports built-in supported agents selectable with zero config alongside custom CLI agents. Built-ins now include GitHub Copilot and Claude Code CLI. Config remains v2 (selected agent plus custom agents list, select/add/remove actions, v1 migration, and dedupe of built-in-equivalent custom agents). Copilot uses the owner-approved argv/full-permissions exception through the npm-loader Node entrypoint, may pass curated exact-match model aliases (`auto`, `gpt-5-mini`, `gpt-5`, `claude-sonnet-4.5`, `claude-opus-4.1`), and keeps `--agent budget-analyst` Copilot-only. Claude is invoked headlessly as `claude --print "{prompt}" --model <alias>` with `fullPermissions:false`, no tool or permission-bypass flags, and Claude-tier-only aliases (`auto`, `haiku`, `sonnet`, `opus`) because Claude cannot run GPT/Gemini models. Any built-in with a curated `models` array gets server-side exact-match validation before `--model`. Cross-platform CLI resolution must stay safe under `shell:false` by resolving native executables or npm Node entrypoints, never `.cmd`/`.ps1` shims.
 **Why:** Gives users reliable zero-config Copilot and Claude choices while preserving custom-agent support, explicit privacy/security disclosure, exact argv allowlists, Copilot-specific budget-analyst behavior, Windows compatibility, consent/loopback boundaries, and a secret-minimized child environment that excludes `RISEUP_PAT`.
 
+### 2026-07-18T22:15:40+03:00: Local highlights stay separate from AI insights
+**By:** Saul
+**What:** The Overview tab renders deterministic `/api/dashboard` cash-flow highlights in their own "Local highlights" panel before the AI insights panel, using `public/localHighlights.js` helpers and the existing currency formatter.
+**Why:** First-time users should get immediate, privacy-preserving value from cached data without agent setup, and future UI work should keep local highlights visually and structurally distinct from on-demand AI insights.
+
 ## Governance
 
 - All meaningful changes require team consensus
