@@ -100,6 +100,54 @@ export function usesArgvPromptDelivery(args) {
   );
 }
 
+/**
+ * Sanitize model options from the public insights config.
+ *
+ * @param {unknown} models
+ * @returns {{ id: string, label: string }[]}
+ */
+export function normalizeInsightModelOptions(models) {
+  return Array.isArray(models)
+    ? models
+        .map((model) => {
+          if (!model || typeof model !== "object") {
+            return null;
+          }
+          const id = typeof model.id === "string" ? model.id.trim() : "";
+          const label = typeof model.label === "string" ? model.label.trim() : "";
+          return id && label ? { id, label } : null;
+        })
+        .filter(Boolean)
+    : [];
+}
+
+/**
+ * Pick the model id the selector should use for a model-enabled insights agent.
+ *
+ * @param {object|null} agent
+ * @param {string|null|undefined} persistedModelId
+ * @returns {string}
+ */
+export function resolveInsightModelSelection(agent, persistedModelId) {
+  const models = normalizeInsightModelOptions(agent?.models);
+  if (models.length === 0) {
+    return "";
+  }
+
+  const validIds = new Set(models.map((model) => model.id));
+  const persisted = typeof persistedModelId === "string" ? persistedModelId.trim() : "";
+  if (validIds.has(persisted)) {
+    return persisted;
+  }
+
+  const defaultModel = typeof agent?.defaultModel === "string" ? agent.defaultModel.trim() : "";
+  if (validIds.has(defaultModel)) {
+    return defaultModel;
+  }
+
+  return models[0].id;
+}
+
 function presetRange(preset, today) {
   const key = RANGE_PRESET_LABELS[preset] ? preset : "3m";
   const { start, end } = getPresetDateRange(key, today);

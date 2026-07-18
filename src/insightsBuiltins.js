@@ -7,6 +7,20 @@ const COPILOT_TIMEOUT_MS = 120_000;
 const COPILOT_PROMPT_ARGS = ["--prompt", "{prompt}", "--allow-all-tools"];
 const NPM_ROOT_TIMEOUT_MS = 2_000;
 
+export const COPILOT_ANALYST_AGENT = "budget-analyst";
+export const COPILOT_DEFAULT_MODEL = "auto";
+export const COPILOT_MODEL_OPTIONS = [
+  { id: "auto", label: "Auto (Copilot picks)" },
+  { id: "gpt-5-mini", label: "GPT-5 Mini — OpenAI, fast" },
+  { id: "gpt-5.4", label: "GPT-5.4 — OpenAI, mid" },
+  { id: "gpt-5.5", label: "GPT-5.5 — OpenAI, high-end" },
+  { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash — Google, fast" },
+  { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro — Google, high-end" },
+  { id: "claude-haiku-4.5", label: "Claude Haiku 4.5 — Anthropic, fast" },
+  { id: "claude-sonnet-4.5", label: "Claude Sonnet 4.5 — Anthropic, mid" },
+  { id: "claude-opus-4.7", label: "Claude Opus 4.7 — Anthropic, high-end" },
+];
+
 export const BUILTIN_INSIGHTS_AGENTS = [
   {
     id: COPILOT_ID,
@@ -15,6 +29,8 @@ export const BUILTIN_INSIGHTS_AGENTS = [
     argvPrompt: true,
     fullPermissions: true,
     timeoutMs: COPILOT_TIMEOUT_MS,
+    models: COPILOT_MODEL_OPTIONS,
+    defaultModel: COPILOT_DEFAULT_MODEL,
   },
 ];
 

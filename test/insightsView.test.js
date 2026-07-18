@@ -4,6 +4,8 @@ import {
   resolveInsightsRange,
   buildGenerateLabel,
   usesArgvPromptDelivery,
+  normalizeInsightModelOptions,
+  resolveInsightModelSelection,
 } from "../public/insightsView.js";
 
 const TODAY = new Date(2026, 6, 18); // 2026-07-18
@@ -104,4 +106,55 @@ test("usesArgvPromptDelivery matches backend substring detection", () => {
   assert.equal(usesArgvPromptDelivery(["prefix-{prompt}-suffix"]), true);
   assert.equal(usesArgvPromptDelivery(["--prompt", "literal"]), false);
   assert.equal(usesArgvPromptDelivery(null), false);
+});
+
+test("normalizeInsightModelOptions keeps only complete string id and label pairs", () => {
+  assert.deepEqual(
+    normalizeInsightModelOptions([
+      { id: "  auto  ", label: " Auto " },
+      { id: "gpt-5-mini", label: "GPT-5 Mini" },
+      { id: "", label: "Empty id" },
+      { id: "missing-label" },
+      { label: "Missing id" },
+      { id: "numeric-label", label: 42 },
+      null,
+      "not-an-object",
+    ]),
+    [
+      { id: "auto", label: "Auto" },
+      { id: "gpt-5-mini", label: "GPT-5 Mini" },
+    ],
+  );
+
+  assert.deepEqual(normalizeInsightModelOptions(null), []);
+  assert.deepEqual(normalizeInsightModelOptions({ id: "auto", label: "Auto" }), []);
+});
+
+test("resolveInsightModelSelection prefers persisted, then default, then first option", () => {
+  const agent = {
+    defaultModel: "auto",
+    models: [
+      { id: "auto", label: "Auto" },
+      { id: "gpt-5-mini", label: "GPT-5 Mini" },
+    ],
+  };
+
+  assert.equal(resolveInsightModelSelection(agent, " gpt-5-mini "), "gpt-5-mini");
+  assert.equal(resolveInsightModelSelection(agent, "unknown"), "auto");
+  assert.equal(resolveInsightModelSelection(agent, 123), "auto");
+  assert.equal(
+    resolveInsightModelSelection(
+      {
+        defaultModel: "unknown",
+        models: [
+          { id: "gpt-5-mini", label: "GPT-5 Mini" },
+          { id: "gpt-5.4", label: "GPT-5.4" },
+        ],
+      },
+      "missing",
+    ),
+    "gpt-5-mini",
+  );
+  assert.equal(resolveInsightModelSelection({ models: [] }, "auto"), "");
+  assert.equal(resolveInsightModelSelection(null, "auto"), "");
 });

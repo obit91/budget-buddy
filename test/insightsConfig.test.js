@@ -13,6 +13,7 @@ import {
   validateInsightsConfigInput,
   writeInsightsConfig,
 } from "../src/insightsConfig.js";
+import { COPILOT_DEFAULT_MODEL, COPILOT_MODEL_OPTIONS } from "../src/insightsBuiltins.js";
 
 function useTempCacheDir(t) {
   const originalCacheDir = process.env.BUDGET_BUDDY_CACHE_DIR;
@@ -56,6 +57,8 @@ test("insights config defaults to no selection and exposes Copilot built-in avai
       argvPrompt: true,
       fullPermissions: true,
       available: false,
+      models: COPILOT_MODEL_OPTIONS,
+      defaultModel: COPILOT_DEFAULT_MODEL,
     },
   ]);
 });
@@ -143,6 +146,42 @@ test("selecting the Copilot built-in resolves availability via injected resolver
   assert.equal(snapshot.configured, false);
   assert.equal(snapshot.selected.id, "copilot");
   assert.equal(snapshot.selected.available, false);
+  assert.deepEqual(snapshot.selected.models, COPILOT_MODEL_OPTIONS);
+  assert.equal(snapshot.selected.defaultModel, COPILOT_DEFAULT_MODEL);
+});
+
+test("config snapshot exposes Copilot model options but not custom agent models", async (t) => {
+  useTempCacheDir(t);
+  const added = await addCustomInsightsAgent({
+    command: "claude",
+    args: ["-p"],
+    label: "Claude Code",
+  });
+
+  const snapshot = await getInsightsConfigSnapshot(
+    {},
+    {
+      resolveCopilotInvocation: () => ({
+        command: "node",
+        args: ["loader.js", "--prompt", "{prompt}", "--allow-all-tools"],
+      }),
+    },
+  );
+  const copilot = snapshot.builtins.find((agent) => agent.id === "copilot");
+
+  assert.deepEqual(
+    copilot.models.map((model) => model.id),
+    COPILOT_MODEL_OPTIONS.map((model) => model.id),
+  );
+  assert.equal(copilot.defaultModel, "auto");
+  assert.equal(copilot.defaultModel, COPILOT_DEFAULT_MODEL);
+  assert.equal(snapshot.selected.id, added.id);
+  assert.equal("models" in snapshot.selected, false);
+  assert.equal("defaultModel" in snapshot.selected, false);
+  assert.equal(snapshot.customAgents.length, 1);
+  assert.equal(snapshot.customAgents[0].id, added.id);
+  assert.equal("models" in snapshot.customAgents[0], false);
+  assert.equal("defaultModel" in snapshot.customAgents[0], false);
 });
 
 test("removing a selected custom agent clears selection and built-ins cannot be removed", async (t) => {
