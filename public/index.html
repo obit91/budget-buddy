@@ -153,18 +153,118 @@
 
         <p id="exclusionSummary" class="exclusion-summary" role="status" hidden></p>
 
-        <section class="panel feature-panel">
+        <section class="panel feature-panel ai-insights" aria-labelledby="aiInsightsTitle">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Cash-flow observations</p>
-              <h2>Areas to review</h2>
+              <p class="eyebrow">AI insights</p>
+              <h2 id="aiInsightsTitle">Areas to review</h2>
               <p class="panel-note">
-                Observations are based only on the cached local data. They are not financial advice
-                and do not guarantee savings.
+                Generate observations on demand with your own local agent. Nothing runs until you
+                ask. Observations are not financial advice and do not guarantee savings.
               </p>
             </div>
           </div>
-          <div id="insights" class="insights"></div>
+
+          <p id="insightsStatus" class="ai-insights__status" role="status" aria-live="polite" hidden></p>
+
+          <div id="insightsControls" class="ai-insights__controls">
+            <details class="ai-insights__disclosure">
+              <summary>What gets shared when I generate?</summary>
+              <div class="ai-insights__disclosure-body">
+                <p>
+                  Generating sends an <strong>aggregate summary</strong> of the selected range to your
+                  configured agent — which may be an external LLM. It includes:
+                </p>
+                <ul>
+                  <li>Range totals: income, expenses, and net cash flow</li>
+                  <li>Top spending categories and repeated merchants (names + totals)</li>
+                  <li>Per-month income / expense figures</li>
+                </ul>
+                <p class="ai-insights__disclosure-note">
+                  It never sends your raw transactions, account numbers, or any credentials.
+                </p>
+              </div>
+            </details>
+
+            <label class="ai-insights__consent">
+              <input type="checkbox" id="insightsConsent" />
+              <span id="insightsConsentText"
+                >I understand a financial summary of the selected range will be sent to my configured
+                agent.</span
+              >
+            </label>
+
+            <div class="ai-insights__actions">
+              <button id="generateInsightsButton" type="button" class="ai-insights__generate" disabled>
+                <span class="ai-insights__spinner" aria-hidden="true"></span>
+                <span id="generateInsightsLabel">Generate insights · 3 months back</span>
+              </button>
+              <button id="insightsConfigureButton" type="button" class="secondary">Change agent</button>
+            </div>
+
+            <p id="insightsAgentNote" class="ai-insights__agent"></p>
+          </div>
+
+          <form id="insightsSetupForm" class="ai-insights__setup" novalidate autocomplete="off" hidden>
+            <p class="ai-insights__setup-lead">
+              Wire up any command-line agent that reads a prompt on stdin and prints insights to
+              stdout. The prompt is sent on stdin — never as a command argument.
+            </p>
+
+            <label class="ai-insights__field">
+              <span class="ai-insights__field-label">Command</span>
+              <input
+                id="insightsCommand"
+                type="text"
+                class="ai-insights__input"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="e.g. claude · llm · ollama"
+                aria-describedby="insightsCommandHint"
+              />
+            </label>
+            <p id="insightsCommandHint" class="ai-insights__field-hint">
+              The executable to run (resolved on your PATH, or an absolute path).
+            </p>
+
+            <label class="ai-insights__field">
+              <span class="ai-insights__field-label">Arguments <span class="ai-insights__optional">(optional)</span></span>
+              <input
+                id="insightsArgs"
+                type="text"
+                class="ai-insights__input"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="e.g. -p   ·   run mistral"
+                aria-describedby="insightsArgsHint"
+              />
+            </label>
+            <p id="insightsArgsHint" class="ai-insights__field-hint">
+              Space-separated static arguments (e.g. <code>-p</code> for Claude, or
+              <code>run mistral</code> for Ollama). Leave blank if none.
+            </p>
+
+            <label class="ai-insights__field">
+              <span class="ai-insights__field-label">Display name <span class="ai-insights__optional">(optional)</span></span>
+              <input
+                id="insightsLabel"
+                type="text"
+                class="ai-insights__input"
+                placeholder="e.g. Claude Code"
+              />
+            </label>
+
+            <p id="insightsSetupError" class="ai-insights__setup-error" role="alert" aria-live="assertive" hidden></p>
+
+            <div class="ai-insights__setup-actions">
+              <button id="insightsSetupCancel" type="button" class="secondary" hidden>Cancel</button>
+              <button id="insightsSetupSubmit" type="submit">Save agent</button>
+            </div>
+          </form>
+
+          <div id="insights" class="insights" hidden></div>
         </section>
       </section>
 
