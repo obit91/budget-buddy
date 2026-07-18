@@ -1,5 +1,9 @@
 # Budget Buddy
 
+[![CI](https://github.com/obit91/budget-buddy/actions/workflows/ci.yml/badge.svg)](https://github.com/obit91/budget-buddy/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+
 Budget Buddy is a local, privacy-focused cash-flow dashboard for RiseUp users. It runs only on your machine, talks to the RiseUp MCP server with your RiseUp Personal Access Token, caches cash-flow data locally, and shows a dashboard with deterministic highlights plus optional AI-assisted insights.
 
 ## Key features
@@ -130,7 +134,7 @@ npm test
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style expectations, PR conventions, and issue-reporting guidance.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style expectations, PR conventions, and issue-reporting guidance. By participating, you agree to uphold our [Code of Conduct](CODE_OF_CONDUCT.md). Notable changes are tracked in the [changelog](CHANGELOG.md).
 
 ## Built with Squad
 
