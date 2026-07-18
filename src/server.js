@@ -4,6 +4,12 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  LIVE_RELOAD_PATH,
+  createLiveReloadServer,
+  isLiveReloadEnabled,
+  maybeInjectLiveReloadScript,
+} from "./liveReload.js";
+import {
   clearCache,
   getOlderMonths,
   getRecentMonths,
@@ -37,6 +43,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
 const port = Number(process.env.PORT || 3333);
 const loopbackHost = "127.0.0.1";
+const liveReloadEnabled = isLiveReloadEnabled();
+const liveReload = liveReloadEnabled ? createLiveReloadServer({ publicDir }) : null;
 const allowedSyncModes = new Set(["initial", "recent", "older", "reset"]);
 const maxSyncMonths = 12;
 const maxPatLength = 4096;
@@ -58,6 +66,21 @@ const server = http.createServer(async (request, response) => {
     const host = request.headers.host || `localhost:${port}`;
     const url = new URL(request.url, `http://${host}`);
 
+    if (liveReload && url.pathname === LIVE_RELOAD_PATH) {
+      if (!isTrustedLocalRequest(request)) {
+        sendJson(response, 403, { error: "Forbidden" });
+        return;
+      }
+
+      if (request.method !== "GET") {
+        sendJson(response, 404, { error: "Not found" });
+        return;
+      }
+
+      liveReload.handleRequest(request, response);
+      return;
+    }
+
     if (url.pathname.startsWith("/api/")) {
       if (!isTrustedLocalRequest(request)) {
         sendJson(response, 403, { error: "Forbidden" });
@@ -77,6 +100,7 @@ const server = http.createServer(async (request, response) => {
 
 export async function startServer() {
   server.listen(port, loopbackHost, () => {
+    liveReload?.start();
     console.log(`Budget Buddy is running at http://${loopbackHost}:${port}`);
     void bootstrapSync();
   });
@@ -672,7 +696,10 @@ async function serveStatic(response, requestedPath) {
   }
 
   try {
-    const content = await fs.readFile(filePath);
+    let content = await fs.readFile(filePath);
+    if (liveReloadEnabled) {
+      content = maybeInjectLiveReloadScript(content, filePath, true);
+    }
     response.writeHead(200, {
       "Content-Type": contentType(filePath),
       "Cache-Control": "no-store",
