@@ -23,6 +23,7 @@ const RANGE_PRESET_LABELS = {
 };
 
 const DEFAULT_LABEL = RANGE_PRESET_LABELS["3m"];
+const PROMPT_ARG_PLACEHOLDER = "{prompt}";
 
 /**
  * Resolve the Transactions date selection into a concrete generate-range.
@@ -83,6 +84,20 @@ export function buildGenerateLabel(resolved) {
       ? resolved.label.trim()
       : DEFAULT_LABEL;
   return `Generate insights · ${label}`;
+}
+
+/**
+ * Match backend argv-prompt detection: any string arg containing "{prompt}"
+ * receives the financial prompt through argv instead of stdin.
+ *
+ * @param {unknown} args
+ * @returns {boolean}
+ */
+export function usesArgvPromptDelivery(args) {
+  return (
+    Array.isArray(args) &&
+    args.some((arg) => typeof arg === "string" && arg.includes(PROMPT_ARG_PLACEHOLDER))
+  );
 }
 
 function presetRange(preset, today) {

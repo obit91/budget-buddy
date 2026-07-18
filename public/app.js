@@ -5,7 +5,7 @@ import {
   getTransactionCategories,
   sortTransactions,
 } from "./transactionFilters.js";
-import { resolveInsightsRange, buildGenerateLabel } from "./insightsView.js";
+import { resolveInsightsRange, buildGenerateLabel, usesArgvPromptDelivery } from "./insightsView.js";
 import {
   countExclusions,
   formatExclusionSummary,
@@ -715,7 +715,7 @@ function builtInAgentMarkup(agent) {
 function customAgentMarkup(agent) {
   const selected = isSelectedInsightsAgent(agent.id);
   const command = formatAgentCommand(agent);
-  const usesArgPrompt = hasPromptPlaceholder(agent.args);
+  const usesArgPrompt = usesArgvPromptDelivery(agent.args);
 
   return `
     <article class="ai-insights__agent-card${selected ? " is-selected" : ""}">
@@ -752,10 +752,6 @@ function isSelectedInsightsAgent(id) {
 
 function formatAgentCommand(agent) {
   return [agent.command, ...(agent.args || [])].filter(Boolean).join(" ");
-}
-
-function hasPromptPlaceholder(args) {
-  return Array.isArray(args) && args.includes("{prompt}");
 }
 
 function installHintForAgent(agent) {
