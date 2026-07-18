@@ -119,6 +119,10 @@ npm test
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style expectations, PR conventions, and issue-reporting guidance.
 
+## Built with Squad
+
+Budget Buddy is developed and maintained with [Squad](docs/SQUAD.md), an AI team framework that runs on top of GitHub Copilot CLI in this repository. Squad routes work through a coordinator and specialist agents, with shared team state under `.squad/`. See [docs/SQUAD.md](docs/SQUAD.md) for the team roster and contributor implications.
+
 ## License
 
 Budget Buddy is released under the [MIT License](LICENSE).
