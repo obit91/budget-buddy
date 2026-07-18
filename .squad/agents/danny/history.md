@@ -9,3 +9,6 @@
 ## Learnings
 
 <!-- Append new learnings below. Each entry is something lasting about the project. -->
+
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): One-click AI insights chose a user-configured non-interactive CLI, not local MCP, so the site owns the click-to-render loop and can support any stdin/stdout agent — decided by Danny
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): Product privacy boundary for AI insights is explicit consent plus aggregates-only, range-scoped financial summaries; raw transaction rows remain out of MVP scope — decided by Danny, Rusty, Livingston, Saul

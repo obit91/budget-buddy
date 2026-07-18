@@ -9,3 +9,8 @@
 ## Learnings
 
 <!-- Append new learnings below. Each entry is something lasting about the project. -->
+
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): PAT gate security invariants are loopback-only routes, verify-before-persist, strict file perms, generic errors, no token response/logging, and no client-side token persistence — reviewed green by Linus
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): AI insights security invariants are shell:false argv execution, prompt via stdin, secret-minimized child env excluding `RISEUP_PAT`, stdout cap, timeout/kill, consent disclosure, and no prompt/context/stdout logging — reviewed green by Linus
+- 📌 Team update (2026-07-18T09:46:35+03:00): PR #19 security review resolved 🟢 Green after initial 🔴 Red findings on silent `--allow-all-tools` behavior and stale stdin-only UI copy; Ohad accepted the argv/full-tools exception conditional on Saul's clear disclosure.
+- 📌 Team update (2026-07-18T11:07:00+03:00): PR #20 security review is 🟢 Green; Copilot resolver shares PATH/npm-root trust with running copilot, env excludes `RISEUP_PAT`, config writes are atomic 0600/0700, and UI discloses argv/full-tool trade-off; nit: custom-agent card checks exact `{prompt}` while backend matches substring — decided by Linus
