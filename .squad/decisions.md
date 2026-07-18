@@ -52,6 +52,11 @@
 **What:** The Overview tab renders deterministic `/api/dashboard` cash-flow highlights in their own "Local highlights" panel before the AI insights panel, using `public/localHighlights.js` helpers and the existing currency formatter.
 **Why:** First-time users should get immediate, privacy-preserving value from cached data without agent setup, and future UI work should keep local highlights visually and structurally distinct from on-demand AI insights.
 
+### 2026-07-18T22:41:25+03:00: One-command local launcher
+**By:** Basher
+**What:** Budget Buddy exposes a `budget-buddy` bin whose launcher resolves the package root, installs missing runtime dependencies with `npm ci` when `package-lock.json` is present or `npm install` otherwise, and then boots the existing loopback-only server.
+**Why:** A fresh clone should start with one `npx .` command and no manual install/start sequence while preserving the vanilla Node, no-build, dependency-free DevEx posture.
+
 ## Governance
 
 - All meaningful changes require team consensus
