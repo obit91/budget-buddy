@@ -19,3 +19,30 @@ export function formatExclusionSummary(count) {
 
   return `${safeCount} item${safeCount === 1 ? "" : "s"} excluded from cash flow`;
 }
+
+export function summarizeGroupExclusion(transactions, options = {}) {
+  if (!Array.isArray(transactions)) {
+    return { total: 0, excluded: 0 };
+  }
+
+  const { type, name } = options && typeof options === "object" ? options : {};
+  const field = type === "category" ? "categoryLabel" : type === "merchant" ? "businessName" : null;
+  if (!field) {
+    return { total: 0, excluded: 0 };
+  }
+
+  return transactions.reduce(
+    (summary, transaction) => {
+      if (!transaction || transaction.isIncome || transaction[field] !== name) {
+        return summary;
+      }
+
+      summary.total += 1;
+      if (transaction.excluded === true) {
+        summary.excluded += 1;
+      }
+      return summary;
+    },
+    { total: 0, excluded: 0 },
+  );
+}
