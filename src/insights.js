@@ -95,7 +95,7 @@ function annotateRankItems(rankItems, excludedNames) {
   }));
 }
 
-function normalizeTransactions(rawTransactions = [], fallbackMonth) {
+export function normalizeTransactions(rawTransactions = [], fallbackMonth) {
   if (!Array.isArray(rawTransactions)) {
     return [];
   }
@@ -144,7 +144,7 @@ function buildMonthlySummary(months, cache, rules = createEmptyExclusions()) {
     .reverse();
 }
 
-function excludeCreditCardPaymentTransactions(transactions) {
+export function excludeCreditCardPaymentTransactions(transactions) {
   return transactions.filter((transaction) => !isCreditCardPaymentTransaction(transaction));
 }
 
@@ -228,6 +228,20 @@ function buildTrendInsights(monthly) {
 }
 
 function buildEnvelopeInsights(months, cache) {
+  return collectEnvelopesOverBudget(months, cache)
+    .slice(0, 3)
+    .map((item) => ({
+      type: "saving",
+      title: `${item.name} exceeded plan`,
+      body: `${item.month} was ${formatCurrency(item.overBy)} above the planned amount.`,
+      amount: item.overBy,
+    }));
+}
+
+// Range-scoped list of envelopes whose actual spend exceeded their planned
+// amount, sorted by the largest overspend. Shared by buildEnvelopeInsights and
+// the AI-insights context builder so both report the same over-budget figures.
+export function collectEnvelopesOverBudget(months, cache) {
   return months
     .flatMap((month) => {
       const envelopes = cache.months[month]?.budget?.envelopes || [];
@@ -244,7 +258,7 @@ function buildEnvelopeInsights(months, cache) {
 
           return {
             month,
-            envelope,
+            name: envelopeTitle(envelope),
             actual,
             planned,
             overBy: actual - planned,
@@ -252,14 +266,7 @@ function buildEnvelopeInsights(months, cache) {
         });
     })
     .filter((item) => item.planned > 0 && item.overBy > 0)
-    .sort((a, b) => b.overBy - a.overBy)
-    .slice(0, 3)
-    .map((item) => ({
-      type: "saving",
-      title: `${envelopeTitle(item.envelope)} exceeded plan`,
-      body: `${item.month} was ${formatCurrency(item.overBy)} above the planned amount.`,
-      amount: item.overBy,
-    }));
+    .sort((a, b) => b.overBy - a.overBy);
 }
 
 function buildFixedVariableInsights(expenseTransactions) {
@@ -300,7 +307,7 @@ function envelopeTitle(envelope) {
   );
 }
 
-function groupTotals(transactions, key) {
+export function groupTotals(transactions, key) {
   const totals = new Map();
 
   for (const transaction of transactions) {
@@ -314,7 +321,7 @@ function groupTotals(transactions, key) {
   return [...totals.values()].sort((a, b) => b.total - a.total);
 }
 
-function sum(values) {
+export function sum(values) {
   return values.reduce((total, value) => total + Number(value || 0), 0);
 }
 
