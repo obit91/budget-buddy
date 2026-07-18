@@ -17,7 +17,17 @@ const echoAgentScript =
   "}));" +
   "});";
 
-test("runInsightsAgent pipes stdin to stdout and keeps RISEUP_PAT away from the child", async (t) => {
+const argvEchoAgentScript =
+  "let d='';" +
+  "process.stdin.on('data',(c)=>{d+=c;});" +
+  "process.stdin.on('end',()=>{" +
+  "process.stdout.write(JSON.stringify({" +
+  "argv:process.argv.slice(1)," +
+  "stdin:d" +
+  "}));" +
+  "});";
+
+test("runInsightsAgent uses stdin when args have no prompt placeholder and keeps RISEUP_PAT away from the child", async (t) => {
   const originalPat = process.env.RISEUP_PAT;
   process.env.RISEUP_PAT = "fake-pat-should-not-leak";
   t.after(() => {
@@ -46,6 +56,23 @@ test("runInsightsAgent pipes stdin to stdout and keeps RISEUP_PAT away from the 
 
   const parsed = parseInsightsResponse(result.stdout);
   assert.deepEqual(parsed.insights, [{ title: "t", body: "b" }]);
+});
+
+test("runInsightsAgent substitutes a {prompt} arg placeholder and does not write the prompt to stdin", async () => {
+  const config = {
+    command: process.execPath,
+    args: ["-e", argvEchoAgentScript, "PROMPT_ARG={prompt}", "literal"],
+    timeoutMs: 30000,
+  };
+  const prompt = "PROMPT-ARGV-\u05e2-CONTENT";
+
+  const result = await runInsightsAgent(config, prompt);
+  assert.equal(result.state, "ok");
+
+  const payload = JSON.parse(result.stdout);
+  assert.ok(payload.argv.includes(`PROMPT_ARG=${prompt}`));
+  assert.ok(payload.argv.includes("literal"));
+  assert.equal(payload.stdin, "");
 });
 
 test("runInsightsAgent returns timeout and kills a hung child", async () => {

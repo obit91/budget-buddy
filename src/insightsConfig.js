@@ -1,10 +1,13 @@
 // Config store + loader for the user-configured AI-insights agent.
 //
-// The agent is defined by an argv template that reads the prompt on stdin and
-// writes insights to stdout (see src/insightsAgent.js). This module owns the
-// canonical on-disk config and the env overrides, mirroring the persistence
-// discipline of src/patStore.js / src/cache.js (atomic temp+rename, 0o600 file,
-// 0o700 dir, BUDGET_BUDDY_CACHE_DIR honored).
+// The agent command normally reads the prompt on stdin and writes insights to
+// stdout (see src/insightsAgent.js). Known argv-only agents may receive a
+// read-time default args template containing "{prompt}" when the user supplied
+// no args. This intentionally does NOT rewrite the stored descriptor.
+//
+// This module owns the canonical on-disk config and the env overrides, mirroring
+// the persistence discipline of src/patStore.js / src/cache.js (atomic
+// temp+rename, 0o600 file, 0o700 dir, BUDGET_BUDDY_CACHE_DIR honored).
 //
 // Nothing here executes anything or touches secrets: it only reads/writes a
 // small JSON descriptor { command, args[], timeoutMs?, label? }. The default is
@@ -29,6 +32,11 @@ const MAX_COMMAND_LENGTH = 4096;
 const MAX_ARGS = 64;
 const MAX_ARG_LENGTH = 4096;
 const MAX_LABEL_LENGTH = 200;
+
+const PROMPT_ARG_PLACEHOLDER = "{prompt}";
+const KNOWN_ARGV_PROMPT_AGENT_DEFAULT_ARGS = new Map([
+  ["copilot", ["--prompt", PROMPT_ARG_PLACEHOLDER, "--allow-all-tools"]],
+]);
 
 export function getInsightsConfigFilePath() {
   const cacheDir =
@@ -190,7 +198,7 @@ function readEnvConfig(env) {
 
   return {
     command,
-    args,
+    args: resolveReadTimeArgs(command, args),
     timeoutMs: DEFAULT_INSIGHTS_TIMEOUT_MS,
     label: deriveLabel(null, command),
   };
@@ -231,10 +239,25 @@ async function readFileConfig() {
 
   return {
     command,
-    args,
+    args: resolveReadTimeArgs(command, args),
     timeoutMs: clampTimeout(parsed.timeoutMs),
     label: deriveLabel(parsed.label, command),
   };
+}
+
+function resolveReadTimeArgs(command, args) {
+  if (args.length > 0) {
+    return args;
+  }
+
+  const defaults = KNOWN_ARGV_PROMPT_AGENT_DEFAULT_ARGS.get(normalizeCommandBasename(command));
+  return defaults ? [...defaults] : args;
+}
+
+function normalizeCommandBasename(command) {
+  return (command.split(/[\\/]/).pop() || command)
+    .replace(/\.(?:exe|cmd|ps1|bat)$/i, "")
+    .toLowerCase();
 }
 
 function deriveLabel(label, command) {
