@@ -16,3 +16,4 @@
 - 📌 Team update (2026-07-18T11:07:00+03:00): PR #20 security review is 🟢 Green; Copilot resolver shares PATH/npm-root trust with running copilot, env excludes `RISEUP_PAT`, config writes are atomic 0600/0700, and UI discloses argv/full-tool trade-off; nit: custom-agent card checks exact `{prompt}` while backend matches substring — decided by Linus
 
 - 📌 Team update (2026-07-18T20:06:36.739+03:00): Claude built-in security posture is exact-match model argv, `shell:false`, no tool/permission-bypass flags, consent/loopback intact, and child env still excludes `RISEUP_PAT`; Copilot remains the only full-permissions exception — reviewed green by Linus
+- 📌 Team update (2026-07-18T22:15:40+03:00): Local cash-flow highlights shipped as a deterministic, privacy-preserving Overview panel from dashboard.insights[]; Danny picked the direction, Saul implemented it, Basher strengthened QA/XSS coverage, and Linus approved the review — decided by Danny, Saul, Basher, Linus
