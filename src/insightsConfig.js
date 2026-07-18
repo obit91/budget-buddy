@@ -1,6 +1,6 @@
 // Config store + loader for AI-insights agents.
 //
-// v2 separates code-defined built-ins (currently GitHub Copilot CLI) from
+// v2 separates code-defined built-ins (GitHub Copilot CLI and Claude CLI) from
 // user-managed custom CLI agents. Env overrides still win and are represented
 // as an ephemeral custom agent. This module only reads/writes descriptors; child
 // execution stays in src/insightsAgent.js.

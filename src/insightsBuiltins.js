@@ -3,8 +3,12 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const COPILOT_ID = "copilot";
+const CLAUDE_ID = "claude";
 const COPILOT_TIMEOUT_MS = 120_000;
+const CLAUDE_TIMEOUT_MS = 120_000;
 const COPILOT_PROMPT_ARGS = ["--prompt", "{prompt}", "--allow-all-tools"];
+const CLAUDE_PROMPT_ARGS = ["--print", "{prompt}"];
+const CLAUDE_PACKAGE_SEGMENTS = ["@anthropic-ai", "claude-code"];
 const NPM_ROOT_TIMEOUT_MS = 2_000;
 
 export const COPILOT_ANALYST_AGENT = "budget-analyst";
@@ -20,6 +24,13 @@ export const COPILOT_MODEL_OPTIONS = [
   { id: "claude-sonnet-4.5", label: "Claude Sonnet 4.5 — Anthropic, mid" },
   { id: "claude-opus-4.7", label: "Claude Opus 4.7 — Anthropic, high-end" },
 ];
+export const CLAUDE_DEFAULT_MODEL = "auto";
+export const CLAUDE_MODEL_OPTIONS = [
+  { id: "auto", label: "Auto (Claude default)" },
+  { id: "haiku", label: "Claude Haiku — Anthropic, fast" },
+  { id: "sonnet", label: "Claude Sonnet — Anthropic, mid" },
+  { id: "opus", label: "Claude Opus — Anthropic, high-end" },
+];
 
 export const BUILTIN_INSIGHTS_AGENTS = [
   {
@@ -31,6 +42,16 @@ export const BUILTIN_INSIGHTS_AGENTS = [
     timeoutMs: COPILOT_TIMEOUT_MS,
     models: COPILOT_MODEL_OPTIONS,
     defaultModel: COPILOT_DEFAULT_MODEL,
+  },
+  {
+    id: CLAUDE_ID,
+    label: "Claude CLI",
+    builtin: true,
+    argvPrompt: true,
+    fullPermissions: false,
+    timeoutMs: CLAUDE_TIMEOUT_MS,
+    models: CLAUDE_MODEL_OPTIONS,
+    defaultModel: CLAUDE_DEFAULT_MODEL,
   },
 ];
 
@@ -70,7 +91,136 @@ export function resolveBuiltInInsightsAgent(id, deps = {}) {
     };
   }
 
+  if (id === CLAUDE_ID) {
+    const resolver =
+      typeof deps.resolveClaudeInvocation === "function"
+        ? deps.resolveClaudeInvocation
+        : resolveClaudeInvocation;
+    const invocation = safeResolve(() => resolver(deps));
+
+    return {
+      ...agent,
+      command: invocation?.command || null,
+      args: invocation?.args || [],
+      available: Boolean(invocation),
+      unavailableReason: invocation ? null : "claude_not_installed",
+    };
+  }
+
   return { ...agent, command: null, args: [], available: false };
+}
+
+export function resolveClaudeInvocation(deps = {}) {
+  const env = deps.env || process.env;
+  const platform = deps.platform || process.platform;
+  const exists = typeof deps.exists === "function" ? deps.exists : fs.existsSync;
+  const readFile = typeof deps.readFile === "function" ? deps.readFile : fs.readFileSync;
+  const execPath = typeof deps.execPath === "string" ? deps.execPath : process.execPath;
+  const pathValue = getPathValue(env, deps.path);
+  const pathTools = getPathTools(platform);
+
+  const nativeLauncher = findLauncherOnPath(CLAUDE_ID, {
+    platform,
+    exists,
+    pathValue,
+    executableNames: platform === "win32" ? [`${CLAUDE_ID}.exe`] : [CLAUDE_ID],
+  });
+
+  if (nativeLauncher) {
+    return {
+      command: nativeLauncher,
+      args: [...CLAUDE_PROMPT_ARGS],
+    };
+  }
+
+  const launcher = findLauncherOnPath(CLAUDE_ID, {
+    platform,
+    exists,
+    pathValue,
+  });
+
+  if (launcher) {
+    const packageDir = pathTools.join(
+      pathTools.dirname(launcher),
+      "node_modules",
+      ...CLAUDE_PACKAGE_SEGMENTS,
+    );
+    const invocation = resolveClaudePackageInvocation(packageDir, {
+      exists,
+      readFile,
+      execPath,
+      pathTools,
+    });
+
+    if (invocation) {
+      return invocation;
+    }
+  }
+
+  const npmRoot = resolveGlobalNpmRoot({
+    env,
+    platform,
+    exists,
+    execPath,
+    pathValue,
+    spawnSync: typeof deps.spawnSync === "function" ? deps.spawnSync : spawnSync,
+  });
+
+  if (npmRoot) {
+    const packageDir = pathTools.join(npmRoot, ...CLAUDE_PACKAGE_SEGMENTS);
+    const invocation = resolveClaudePackageInvocation(packageDir, {
+      exists,
+      readFile,
+      execPath,
+      pathTools,
+    });
+
+    if (invocation) {
+      return invocation;
+    }
+  }
+
+  return null;
+}
+
+function resolveClaudePackageInvocation(packageDir, { exists, readFile, execPath, pathTools }) {
+  const entry = resolveClaudePackageEntry(packageDir, { exists, readFile, pathTools });
+
+  if (!entry) {
+    return null;
+  }
+
+  return {
+    command: execPath,
+    args: [entry, ...CLAUDE_PROMPT_ARGS],
+  };
+}
+
+function resolveClaudePackageEntry(packageDir, { exists, readFile, pathTools }) {
+  const packageJsonPath = pathTools.join(packageDir, "package.json");
+
+  try {
+    if (exists(packageJsonPath)) {
+      const packageJson = JSON.parse(String(readFile(packageJsonPath, "utf8")));
+      const bin = packageJson?.bin;
+      const relativeBin =
+        typeof bin === "string"
+          ? bin
+          : bin && typeof bin[CLAUDE_ID] === "string"
+          ? bin[CLAUDE_ID]
+          : null;
+
+      if (relativeBin) {
+        const candidate = pathTools.resolve(packageDir, relativeBin);
+        if (exists(candidate)) {
+          return candidate;
+        }
+      }
+    }
+  } catch {}
+
+  const conventionalEntry = pathTools.join(packageDir, "cli.js");
+  return exists(conventionalEntry) ? conventionalEntry : null;
 }
 
 export function resolveCopilotInvocation(deps = {}) {
@@ -198,15 +348,17 @@ function findNpmCliOnPath({ platform, exists, pathValue }) {
   return exists(npmCli) ? npmCli : null;
 }
 
-function findLauncherOnPath(command, { platform, exists, pathValue }) {
+function findLauncherOnPath(command, { platform, exists, pathValue, executableNames }) {
   const pathTools = getPathTools(platform);
-  const executableNames =
-    platform === "win32"
+  const launcherNames =
+    Array.isArray(executableNames) && executableNames.length > 0
+      ? executableNames
+      : platform === "win32"
       ? [`${command}.cmd`, `${command}.ps1`, `${command}.exe`, command]
       : [command];
 
   for (const directory of splitPath(pathValue, platform)) {
-    for (const executableName of executableNames) {
+    for (const executableName of launcherNames) {
       const candidate = pathTools.join(directory, executableName);
       if (exists(candidate)) {
         return candidate;

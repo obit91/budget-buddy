@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleInsightsGenerate } from "../src/server.js";
 import {
+  CLAUDE_DEFAULT_MODEL,
+  CLAUDE_MODEL_OPTIONS,
   COPILOT_ANALYST_AGENT,
   COPILOT_DEFAULT_MODEL,
   COPILOT_MODEL_OPTIONS,
@@ -31,6 +33,20 @@ const copilotAgent = {
   available: true,
   models: COPILOT_MODEL_OPTIONS,
   defaultModel: COPILOT_DEFAULT_MODEL,
+};
+
+const claudeAgent = {
+  id: "claude",
+  label: "Claude CLI",
+  command: "claude.exe",
+  args: ["--print", "{prompt}"],
+  timeoutMs: 120000,
+  builtin: true,
+  argvPrompt: true,
+  fullPermissions: false,
+  available: true,
+  models: CLAUDE_MODEL_OPTIONS,
+  defaultModel: CLAUDE_DEFAULT_MODEL,
 };
 
 function baseDeps(overrides = {}) {
@@ -130,8 +146,12 @@ test("generate runs the full pipeline and returns ok with parsed insights", asyn
   assert.equal(state.running, false);
 });
 
-test("generate includes Copilot model options in response agent only for Copilot builtin", async () => {
+test("generate includes model options in response agent only for built-ins with models", async () => {
   const expectedPublicModels = COPILOT_MODEL_OPTIONS.map((model) => ({
+    id: model.id,
+    label: model.label,
+  }));
+  const expectedClaudeModels = CLAUDE_MODEL_OPTIONS.map((model) => ({
     id: model.id,
     label: model.label,
   }));
@@ -145,6 +165,16 @@ test("generate includes Copilot model options in response agent only for Copilot
   assert.equal(copilotResult.body.state, "ok");
   assert.deepEqual(copilotResult.body.agent.models, expectedPublicModels);
   assert.equal(copilotResult.body.agent.defaultModel, COPILOT_DEFAULT_MODEL);
+
+  const claudeResult = await handleInsightsGenerate(
+    { consent: true },
+    baseDeps({ getSelectedAgent: async () => claudeAgent }),
+  );
+
+  assert.equal(claudeResult.status, 200);
+  assert.equal(claudeResult.body.state, "ok");
+  assert.deepEqual(claudeResult.body.agent.models, expectedClaudeModels);
+  assert.equal(claudeResult.body.agent.defaultModel, CLAUDE_DEFAULT_MODEL);
 
   const customResult = await handleInsightsGenerate({ consent: true }, baseDeps());
 
@@ -181,6 +211,29 @@ test("generate appends the Budget Analyst Copilot agent and a validated model", 
   ]);
 });
 
+test("generate appends a validated Claude model without a Copilot agent flag", async () => {
+  const concreteModel = "sonnet";
+  let seenConfig = null;
+
+  await handleInsightsGenerate(
+    { consent: true, model: concreteModel },
+    baseDeps({
+      getSelectedAgent: async () => claudeAgent,
+      runAgent: async (config) => {
+        seenConfig = config;
+        return { state: "ok", stdout: JSON.stringify({ insights: [] }) };
+      },
+    }),
+  );
+
+  assert.deepEqual(seenConfig.args, [
+    "--print",
+    "{prompt}",
+    "--model",
+    concreteModel,
+  ]);
+});
+
 test("generate omits Copilot model for auto or invalid selections", async () => {
   for (const body of [
     { consent: true, model: COPILOT_DEFAULT_MODEL },
@@ -205,6 +258,29 @@ test("generate omits Copilot model for auto or invalid selections", async () => 
   }
 });
 
+test("generate omits Claude model for auto or invalid selections", async () => {
+  for (const body of [
+    { consent: true, model: CLAUDE_DEFAULT_MODEL },
+    { consent: true, model: "untrusted-model" },
+    { consent: true },
+  ]) {
+    let seenConfig = null;
+    await handleInsightsGenerate(
+      body,
+      baseDeps({
+        getSelectedAgent: async () => claudeAgent,
+        runAgent: async (config) => {
+          seenConfig = config;
+          return { state: "ok", stdout: JSON.stringify({ insights: [] }) };
+        },
+      }),
+    );
+
+    assert.equal(seenConfig.args.includes("--agent"), false);
+    assert.equal(seenConfig.args.includes("--model"), false);
+  }
+});
+
 test("generate does not forward unlisted Copilot model strings", async () => {
   const untrustedModel = "evil; rm -rf";
   let seenConfig = null;
@@ -222,6 +298,26 @@ test("generate does not forward unlisted Copilot model strings", async () => {
 
   assert.equal(seenConfig.args.includes("--agent"), true);
   assert.equal(seenConfig.args[seenConfig.args.indexOf("--agent") + 1], COPILOT_ANALYST_AGENT);
+  assert.equal(seenConfig.args.includes("--model"), false);
+  assert.equal(seenConfig.args.includes(untrustedModel), false);
+});
+
+test("generate does not forward unlisted Claude model strings", async () => {
+  const untrustedModel = "evil; rm -rf";
+  let seenConfig = null;
+
+  await handleInsightsGenerate(
+    { consent: true, model: untrustedModel },
+    baseDeps({
+      getSelectedAgent: async () => claudeAgent,
+      runAgent: async (config) => {
+        seenConfig = config;
+        return { state: "ok", stdout: JSON.stringify({ insights: [] }) };
+      },
+    }),
+  );
+
+  assert.equal(seenConfig.args.includes("--agent"), false);
   assert.equal(seenConfig.args.includes("--model"), false);
   assert.equal(seenConfig.args.includes(untrustedModel), false);
 });
