@@ -9,3 +9,5 @@
 ## Learnings
 
 <!-- Append new learnings below. Each entry is something lasting about the project. -->
+
+- 📌 Team update (2026-07-18T20:06:36.739+03:00): AI insights built-in agent validation now covers Copilot and Claude; all four Claude tiers passed end-to-end smoke through the production runner, and `npm run check` plus `npm test` stayed green (159 total, 157 pass, 2 skipped) — decided by Ohad Beltzer, Rusty, Saul, Danny, Livingston, Basher, Linus
