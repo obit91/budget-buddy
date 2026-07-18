@@ -45,7 +45,16 @@ export async function writeStoredPat(pat) {
 
   const tempPath = `${filePath}.${process.pid}.tmp`;
   await fs.writeFile(tempPath, value, { mode: 0o600 });
-  await fs.rename(tempPath, filePath);
+  try {
+    await fs.rename(tempPath, filePath);
+  } catch (error) {
+    try {
+      await fs.unlink(tempPath);
+    } catch {
+      // Best-effort cleanup; ignore if the temp file is already gone.
+    }
+    throw error;
+  }
 
   return filePath;
 }

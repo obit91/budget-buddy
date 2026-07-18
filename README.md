@@ -59,9 +59,13 @@ Required local setup:
 If `RISEUP_PAT` is not present in the environment when the website starts, the
 app gates on a working token: the frontend shows a setup screen where you paste
 your RiseUp PAT. The backend verifies the token with a lightweight RiseUp MCP
-call and, only if it works, persists it to a local, git-ignored file next to the
-cache (`$BUDGET_BUDDY_CACHE_DIR/riseup-pat`, default `~/.budget-buddy/cache/riseup-pat`)
-with strict permissions (`0600` file, `0700` directory). On the next server
+call and, only if it works, persists it to a local file next to the cache
+(`$BUDGET_BUDDY_CACHE_DIR/riseup-pat`, default `~/.budget-buddy/cache/riseup-pat`).
+The store is kept outside the repository, in your local home cache directory
+(default `~/.budget-buddy/cache`), so it is untracked by virtue of location, and
+is written with owner-only file permissions (`0600` file, `0700` directory). On
+Windows/NTFS those `0600`/`0700` mode bits are advisory only; protection there
+relies on the user-profile directory ACL. On the next server
 start the stored token is loaded back into `RISEUP_PAT` (and inherited by the
 allowlisted MCP child), so you only enter it once. The token is never returned
 to the browser, never logged, and never written to the repo or `.squad/`.

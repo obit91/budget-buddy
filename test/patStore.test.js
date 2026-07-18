@@ -60,6 +60,20 @@ test("PAT store applies strict permissions where the platform supports them", as
   assert.equal(dirStat.mode & 0o777, 0o700);
 });
 
+test("PAT store cleans up the temp file when the rename fails", async (t) => {
+  const tempDir = useTempCacheDir(t);
+
+  // Force fs.rename to fail by occupying the destination path with a directory.
+  await fs.mkdir(getPatFilePath(), { recursive: true });
+
+  await assert.rejects(() => writeStoredPat("token-that-cannot-land"));
+
+  const leftovers = (await fs.readdir(tempDir)).filter((name) =>
+    name.endsWith(".tmp"),
+  );
+  assert.deepEqual(leftovers, []);
+});
+
 test("PAT store rejects empty or whitespace-only tokens", async (t) => {
   useTempCacheDir(t);
 
