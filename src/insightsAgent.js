@@ -2,8 +2,13 @@
 //
 // Security model (mirrors the discipline in src/riseupMcpClient.js, but with a
 // DIFFERENT, tighter env allowlist):
-//   - argv-safe: spawn(command, args, { shell: false }) — the prompt and all
-//     financial data go to the child's STDIN only, never argv.
+//   - stdin-by-default: spawn(command, args, { shell: false }) and send the
+//     prompt + financial data to the child's STDIN, not argv.
+//   - explicit argv delivery: ONLY when an arg contains "{prompt}" (either
+//     user-configured or supplied by a known-agent profile) do we substitute the
+//     prompt into argv and skip writing it to stdin. This is necessary for CLIs
+//     with no non-interactive stdin prompt mode, but argv may be visible in the
+//     OS process table.
 //   - env allowlist that EXCLUDES RISEUP_PAT and every other secret; the insights
 //     agent must NOT receive the RiseUp token.
 //   - bounded stdout: we stop reading and kill the child after MAX_STDOUT_BYTES.
@@ -21,9 +26,12 @@ const MAX_STDOUT_BYTES = 1_000_000;
 
 const AGENT_ERROR_MESSAGE = "The insights agent could not complete the request.";
 const TIMEOUT_MESSAGE = "The insights agent timed out before returning a result.";
+const PROMPT_ARG_PLACEHOLDER = "{prompt}";
 
 /**
- * Run the configured agent: write `prompt` to its stdin, collect bounded stdout.
+ * Run the configured agent and collect bounded stdout. By default the prompt is
+ * written to stdin. If any arg contains "{prompt}", the prompt is substituted
+ * into argv instead and stdin is closed without the prompt.
  *
  * @param {{ command: string, args?: string[], timeoutMs?: number }} config
  * @param {string} prompt
@@ -36,6 +44,10 @@ export function runInsightsAgent(config, prompt, deps = {}) {
 
   const command = typeof config?.command === "string" ? config.command.trim() : "";
   const args = Array.isArray(config?.args) ? config.args.filter((a) => typeof a === "string") : [];
+  const promptArgDelivery = args.some((arg) => arg.includes(PROMPT_ARG_PLACEHOLDER));
+  const resolvedArgs = promptArgDelivery
+    ? args.map((arg) => arg.replaceAll(PROMPT_ARG_PLACEHOLDER, prompt))
+    : args;
   const timeoutMs = clampTimeout(config?.timeoutMs);
 
   if (command === "") {
@@ -44,7 +56,7 @@ export function runInsightsAgent(config, prompt, deps = {}) {
 
   let child;
   try {
-    child = spawnFn(command, args, {
+    child = spawnFn(command, resolvedArgs, {
       shell: false,
       windowsHide: true,
       env: buildInsightsAgentEnv(sourceEnv),
@@ -134,7 +146,9 @@ export function runInsightsAgent(config, prompt, deps = {}) {
     if (child.stdin) {
       // Ignore EPIPE if the child exits before consuming the whole prompt.
       child.stdin.on("error", () => {});
-      child.stdin.write(prompt, "utf8");
+      if (!promptArgDelivery) {
+        child.stdin.write(prompt, "utf8");
+      }
       child.stdin.end();
     }
   });
