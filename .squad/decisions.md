@@ -63,6 +63,16 @@
 **Pre-OSS scan:** Yellow. No tracked private environment files, hardcoded live tokens, private keys, credential-bearing connection strings, or real financial fixtures were found in tracked files. A local ignored environment file exists and must stay untracked. Scanner hits were examples/placeholders, dummy test values, sample git remotes, and generated/no-reply attribution text.
 **Why:** Public release is reasonable after normal review, but the coordinator should keep the ignored local environment file out of git and treat any future cache/export/log artifacts as release blockers.
 
+### 2026-07-18T23:22:36+03:00: Dev-only no-build live reload
+**By:** Basher
+**What:** Budget Buddy live reload is gated by `BUDGET_BUDDY_LIVE_RELOAD=1`, set only by `npm run dev` through `scripts/dev.js`; normal `npm start` and `npx .` remain inert. Source changes rely on `node --watch` restarts, while `public/` changes are watched in-process with `fs.watch` and refresh browsers through an SSE `reload` event.
+**Why:** Keeps the no-build, no-dependency production path unchanged while improving local development feedback loops.
+
+### 2026-07-18T23:22:36+03:00: Dev-only live reload security review
+**By:** Linus
+**What:** Approved with notes: live reload may ship only behind exact `BUDGET_BUDDY_LIVE_RELOAD=1`, with `/__livereload` protected by `isTrustedLocalRequest`, reload-only SSE payloads, static HTML-only injection, and unref'd watcher/timer cleanup.
+**Why:** Keeps OSS default `npm start`/`npx .` free of dev-only endpoint/watch/injection while preserving local dev workflow without exposing financial data.
+
 ## Governance
 
 - All meaningful changes require team consensus
