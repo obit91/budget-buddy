@@ -528,6 +528,114 @@ button:disabled {
   gap: var(--space-4);
 }
 
+/* ── Local cash-flow highlights ────────────────────────────────────────── */
+.local-highlights__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.local-highlight {
+  display: grid;
+  gap: var(--space-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface-2);
+}
+
+.local-highlight--sink,
+.local-highlight--merchant {
+  border-left-color: var(--warning);
+}
+
+.local-highlight--trend,
+.local-highlight--mix {
+  border-left-color: var(--primary);
+}
+
+.local-highlight--saving {
+  border-left-color: var(--income);
+}
+
+.local-highlight__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.local-highlight__type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.local-highlight__type::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.local-highlight__title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.local-highlight__body {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+
+.local-highlight__amount {
+  color: var(--primary-hover);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.local-highlight__amount--negative {
+  color: var(--expense);
+}
+
+.local-highlight__amount--positive {
+  color: var(--income);
+}
+
+.local-highlights__empty {
+  border: 1px dashed var(--line-2);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.local-highlights__empty strong {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.local-highlights__empty p {
+  margin: 0;
+}
+
 /* ── AI insights panel ─────────────────────────────────────────────────── */
 .ai-insights__status {
   margin: 0 0 var(--space-4);
@@ -1863,6 +1971,7 @@ tr.is-excluded .amount {
   .hero,
   .cards,
   .two-column,
+  .local-highlights__list,
   .insights,
   .ai-insights__agent-groups,
   .sync-panel,

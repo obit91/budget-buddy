@@ -17,6 +17,8 @@ import {
   formatExclusionSummary,
   summarizeGroupExclusion,
 } from "./exclusions.js";
+import { escapeHtml } from "./html.js";
+import { renderLocalHighlights } from "./localHighlights.js";
 import {
   buildCumulativeSeries,
   buildSavingsRateSeries,
@@ -99,6 +101,7 @@ const elements = {
   monthCount: document.querySelector("#monthCount"),
   transactionSummary: document.querySelector("#transactionSummary"),
   exclusionSummary: document.querySelector("#exclusionSummary"),
+  localHighlights: document.querySelector("#localHighlights"),
   toast: document.querySelector("#toast"),
   insights: document.querySelector("#insights"),
   insightsStatus: document.querySelector("#insightsStatus"),
@@ -509,6 +512,9 @@ function renderDashboard() {
   elements.transactionSummary.textContent = `${dashboard.summary.transactionCount} transactions cached`;
 
   renderAnalysisContext();
+  renderLocalHighlights(elements.localHighlights, dashboard.insights, {
+    formatCurrency: (amount) => shekel.format(amount),
+  });
   renderRankList(elements.categories, dashboard.categories, "category");
   renderRankList(elements.merchants, dashboard.merchants, "merchant");
   renderMonthlyTrends();
@@ -1790,15 +1796,6 @@ async function fetchJson(url, options) {
   }
 
   return json;
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }
 
 function formatMonthRange(months) {
