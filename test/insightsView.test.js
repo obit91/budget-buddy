@@ -40,6 +40,16 @@ test("range mode with a preset resolves via the shared preset helper", () => {
   });
 });
 
+test("range mode supports the 12-month long-term preset", () => {
+  assert.deepEqual(resolveInsightsRange({ dateMode: "range", rangePreset: "12m", today: TODAY }), {
+    mode: "range",
+    preset: "12m",
+    start: "2025-07-18",
+    end: "2026-07-18",
+    label: "12 months back",
+  });
+});
+
 test("range mode defaults to 3m when no preset is set", () => {
   const resolved = resolveInsightsRange({ dateMode: "range", today: TODAY });
   assert.equal(resolved.preset, "3m");

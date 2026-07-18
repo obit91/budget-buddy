@@ -111,7 +111,7 @@ Custom agents can also be supplied with environment overrides:
 Budget Buddy has two separate insight surfaces:
 
 1. **Cash-flow highlights** are deterministic and local. They are computed from the dashboard cache and exclusions, then rendered immediately in the Overview tab. They cover patterns such as top spending categories, repeated merchants, trend changes, fixed-vs-variable mix, and envelope overruns.
-2. **AI insights** are blank until you select an agent, consent, and click generate. The server builds an aggregate-only summary for the selected Transactions range and passes it to the configured CLI agent. The summary includes totals, top categories and merchants, monthly income/expense figures, and over-budget envelopes. It does not include raw transactions, account numbers, or credentials. `RISEUP_PAT` is excluded from the child process environment.
+2. **AI insights** are blank until you select an agent, consent, and click generate. Pick an **analysis period** — Short term (3 months, the default), Mid term (6 months), or Long term (12 months) — and the server builds an aggregate-only summary for that window and passes it to the configured CLI agent. The summary includes totals, top categories and merchants, monthly income/expense figures, and over-budget envelopes. It does not include raw transactions, account numbers, or credentials. `RISEUP_PAT` is excluded from the child process environment.
 
 AI output is a review aid, not financial advice, and depends on the agent you choose.
 

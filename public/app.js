@@ -112,6 +112,7 @@ const elements = {
   insightsModelControl: document.querySelector("#insightsModelControl"),
   insightsModelSelect: document.querySelector("#insightsModelSelect"),
   insightsConsent: document.querySelector("#insightsConsent"),
+  insightsPeriodInputs: [...document.querySelectorAll("input[name='insightsPeriod']")],
   generateInsightsButton: document.querySelector("#generateInsightsButton"),
   generateInsightsLabel: document.querySelector("#generateInsightsLabel"),
   insightsConfigureButton: document.querySelector("#insightsConfigureButton"),
@@ -205,6 +206,9 @@ for (const exclusionContainer of [elements.transactions, elements.categories, el
 
 elements.insightsConsent.addEventListener("change", onInsightsConsentChange);
 elements.insightsModelSelect.addEventListener("change", onInsightsModelChange);
+for (const periodInput of elements.insightsPeriodInputs) {
+  periodInput.addEventListener("change", updateInsightsRangeLabel);
+}
 elements.generateInsightsButton.addEventListener("click", handleGenerateInsights);
 elements.insightsConfigureButton.addEventListener("click", toggleInsightsSetup);
 elements.insightsPicker.addEventListener("click", handleInsightsPickerClick);
@@ -637,11 +641,14 @@ function normalizeCustomAgent(agent) {
 
 function getInsightsSelection() {
   return {
-    dateMode: getDateMode(),
-    month: elements.monthFilter.value,
-    rangePreset: elements.rangePresetFilter.value,
-    customDateRange: elements.customDateRangeFilter.value,
+    dateMode: "range",
+    rangePreset: selectedInsightsPeriod(),
   };
+}
+
+function selectedInsightsPeriod() {
+  const checked = elements.insightsPeriodInputs.find((input) => input.checked);
+  return checked ? checked.value : "3m";
 }
 
 function currentInsightsRange() {

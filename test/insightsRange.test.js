@@ -31,6 +31,11 @@ test("range mode resolves presets like the client helper", () => {
     end: "2026-07-18",
     label: "6 months back",
   });
+  assert.deepEqual(resolveInsightsRange({ mode: "range", preset: "12m" }, TODAY), {
+    start: "2025-07-18",
+    end: "2026-07-18",
+    label: "12 months back",
+  });
   // Unknown preset falls back to 3m, mirroring getPresetDateRange's default.
   assert.equal(resolveInsightsRange({ mode: "range", preset: "nope" }, TODAY).start, "2026-04-18");
 });

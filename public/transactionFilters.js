@@ -73,6 +73,9 @@ export function getPresetDateRange(preset, today = new Date()) {
     case "6m":
       start.setMonth(start.getMonth() - 6);
       break;
+    case "12m":
+      start.setMonth(start.getMonth() - 12);
+      break;
     case "3m":
     default:
       start.setMonth(start.getMonth() - 3);

@@ -18,7 +18,7 @@
 
 const MAX_SPAN_MONTHS = 24;
 
-const VALID_PRESETS = new Set(["1d", "1w", "1m", "3m", "6m"]);
+const VALID_PRESETS = new Set(["1d", "1w", "1m", "3m", "6m", "12m"]);
 
 /**
  * Resolve + validate a requested range into { start, end, label }.
@@ -155,6 +155,9 @@ function getPresetDateRange(preset, today) {
     case "6m":
       start.setMonth(start.getMonth() - 6);
       break;
+    case "12m":
+      start.setMonth(start.getMonth() - 12);
+      break;
     case "3m":
     default:
       start.setMonth(start.getMonth() - 3);
@@ -174,6 +177,8 @@ function presetLabel(preset) {
       return "1 month back";
     case "6m":
       return "6 months back";
+    case "12m":
+      return "12 months back";
     case "3m":
     default:
       return "3 months back";
