@@ -6,12 +6,39 @@ import {
   sortTransactions,
 } from "./transactionFilters.js";
 import { countExclusions, formatExclusionSummary } from "./exclusions.js";
+import {
+  buildCumulativeSeries,
+  buildSavingsRateSeries,
+  buildCategoryTimeSeries,
+  countCompletedMonths,
+} from "./charts.js";
 
 const shekel = new Intl.NumberFormat("he-IL", {
   style: "currency",
   currency: "ILS",
   maximumFractionDigits: 0,
 });
+
+// Charts tab: geometry, palette, and formatters. Declared here (not beside the
+// chart functions at the bottom) so they are initialized before the top-level
+// `await refresh()` triggers the first renderCharts() pass.
+const CHART = { w: 720, h: 300, pad: { top: 22, right: 22, bottom: 48, left: 68 } };
+const PLOT_W = CHART.w - CHART.pad.left - CHART.pad.right;
+const PLOT_H = CHART.h - CHART.pad.top - CHART.pad.bottom;
+const CATEGORY_COLORS = ["#1f4d7a", "#b98b2f", "#3f7d5a", "#c2683f", "#7c6bab", "#4c8ca3"];
+const INCOME_COLOR = "#067647";
+const EXPENSE_COLOR = "#b98b2f";
+const NET_COLOR = "#1f4d7a";
+const shekelPrecise = new Intl.NumberFormat("he-IL", {
+  style: "currency",
+  currency: "ILS",
+  maximumFractionDigits: 0,
+});
+const percentFormatter = new Intl.NumberFormat("en", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+let chartTooltipReady = false;
 
 let dashboard = {
   transactions: [],
@@ -48,6 +75,8 @@ const elements = {
   categories: document.querySelector("#categories"),
   merchants: document.querySelector("#merchants"),
   monthlyTrends: document.querySelector("#monthlyTrends"),
+  charts: document.querySelector("#charts"),
+  chartTooltip: document.querySelector("#chartTooltip"),
   transactions: document.querySelector("#transactions"),
   transactionCount: document.querySelector("#transactionCount"),
   dateModeFilters: [...document.querySelectorAll("input[name='dateMode']")],
@@ -120,6 +149,8 @@ for (const sortButton of elements.sortButtons) {
 for (const exclusionContainer of [elements.transactions, elements.categories, elements.merchants]) {
   exclusionContainer.addEventListener("change", onExclusionToggleChange);
 }
+
+setupChartTooltips();
 
 await refresh();
 setDefaultDateRange();
@@ -203,6 +234,7 @@ function renderDashboard() {
   renderRankList(elements.categories, dashboard.categories, "category");
   renderRankList(elements.merchants, dashboard.merchants, "merchant");
   renderMonthlyTrends();
+  renderCharts();
   renderMonthFilter();
   renderCategoryFilter();
   renderTransactions();
@@ -669,4 +701,566 @@ function formatMonthLabel(month) {
 
 function monthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/* ── Charts tab ─────────────────────────────────────────────────────────────
+ * Hand-crafted, dependency-free inline SVG. Everything below is presentation:
+ * the pure data reshaping lives in charts.js. All series honor exclusions
+ * (monthly is pre-excluded; category series filters excluded transactions).
+ * Chart constants/formatters are declared near the top of the module because
+ * they are read during the top-level `await refresh()` render pass.
+ */
+
+function renderCharts() {
+  const container = elements.charts;
+  if (!container) {
+    return;
+  }
+
+  const monthly = [...(dashboard.monthly || [])]
+    .filter((entry) => entry && /^\d{4}-\d{2}$/.test(String(entry.month)))
+    .sort((a, b) => String(a.month).localeCompare(String(b.month)));
+  const currentMonth = monthKey(new Date());
+
+  if (countCompletedMonths(monthly, currentMonth) < 2) {
+    container.innerHTML = chartsEmptyStateMarkup();
+    return;
+  }
+
+  const months = monthly.map((entry) => entry.month);
+  const partialIndex = monthly.at(-1).month === currentMonth ? monthly.length - 1 : -1;
+  const partialLabel = partialIndex >= 0 ? formatMonthTick(months[partialIndex]) : "";
+
+  const cumulative = buildCumulativeSeries(monthly);
+  const savings = buildSavingsRateSeries(monthly);
+  const categories = buildCategoryTimeSeries(dashboard.transactions || [], { months, topN: 5 });
+
+  container.innerHTML = [
+    buildIncomeExpenseNetChart(monthly, months, partialIndex, partialLabel),
+    buildCumulativeChart(cumulative, months, partialIndex, partialLabel),
+    buildSavingsRateChart(savings, months, partialIndex, partialLabel),
+    buildCategoryTrendChart(categories, partialIndex, partialLabel),
+  ].join("");
+}
+
+function chartsEmptyStateMarkup() {
+  return `
+    <div class="chart-empty" role="status">
+      <svg viewBox="0 0 48 48" class="chart-empty__icon" aria-hidden="true">
+        <path d="M6 40h36" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M6 40V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M12 32l8-9 7 5 11-15" fill="none" stroke="currentColor" stroke-width="2.4"
+          stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 5" opacity="0.7" />
+      </svg>
+      <h3>Not enough history yet</h3>
+      <p>Charts need at least two completed months of cash flow. Sync more months from
+        <strong>Data &amp; Sync</strong> to unlock trends over time.</p>
+    </div>
+  `;
+}
+
+function buildIncomeExpenseNetChart(monthly, months, partialIndex, partialLabel) {
+  const prefix = "ce1";
+  const n = months.length;
+  const nets = monthly.map((entry) => entry.income - entry.expenses);
+  const dataMax = Math.max(0, ...monthly.map((entry) => Math.max(entry.income, entry.expenses)), ...nets);
+  const dataMin = Math.min(0, ...nets);
+  const domain = niceTicks(dataMin, dataMax);
+  const yScale = makeYScale(domain.min, domain.max);
+  const bandW = PLOT_W / n;
+  const xCenter = (index) => CHART.pad.left + bandW * (index + 0.5);
+  const groupW = Math.min(bandW * 0.64, 66);
+  const barW = (groupW - groupW * 0.14) / 2;
+  const y0 = yScale(0);
+
+  const bars = monthly
+    .map((entry, index) => {
+      const partial = index === partialIndex;
+      const left = xCenter(index) - groupW / 2;
+      const expenseLeft = left + barW + groupW * 0.14;
+      const incomeFill = partial ? `url(#${prefix}-hatch-income)` : INCOME_COLOR;
+      const expenseFill = partial ? `url(#${prefix}-hatch-expense)` : EXPENSE_COLOR;
+      return `
+        <rect class="chart-bar" x="${left.toFixed(1)}" y="${yScale(entry.income).toFixed(1)}"
+          width="${barW.toFixed(1)}" height="${Math.max(0, y0 - yScale(entry.income)).toFixed(1)}"
+          rx="3" fill="${incomeFill}" ${tip(`${formatMonthTick(entry.month)} · Income`, shekelPrecise.format(entry.income))}></rect>
+        <rect class="chart-bar" x="${expenseLeft.toFixed(1)}" y="${yScale(entry.expenses).toFixed(1)}"
+          width="${barW.toFixed(1)}" height="${Math.max(0, y0 - yScale(entry.expenses)).toFixed(1)}"
+          rx="3" fill="${expenseFill}" ${tip(`${formatMonthTick(entry.month)} · Expenses`, shekelPrecise.format(entry.expenses))}></rect>`;
+    })
+    .join("");
+
+  const netPoints = nets.map((net, index) => ({ x: xCenter(index), y: yScale(net) }));
+  const solidEnd = partialIndex >= 0 ? partialIndex - 1 : n - 1;
+  const netLine = linePathSegments(netPoints, solidEnd, NET_COLOR);
+  const netMarkers = monthly
+    .map((entry, index) => {
+      const net = nets[index];
+      const partial = index === partialIndex;
+      return marker(netPoints[index].x, netPoints[index].y, NET_COLOR, partial,
+        `${formatMonthTick(entry.month)} · Net`, shekelPrecise.format(net));
+    })
+    .join("");
+
+  const latestNet = nets.at(-1);
+  const summary = `Income versus expenses with net over ${n} months. Latest net ${shekelPrecise.format(latestNet)} in ${formatMonthTick(months.at(-1))}${partialIndex >= 0 ? ` (partial)` : ""}.`;
+  const legend = legendMarkup([
+    { label: "Income", color: INCOME_COLOR, shape: "bar" },
+    { label: "Expenses", color: EXPENSE_COLOR, shape: "bar" },
+    { label: "Net", color: NET_COLOR, shape: "line" },
+    ...(partialIndex >= 0 ? [{ label: `${partialLabel} partial`, shape: "hatch" }] : []),
+  ]);
+
+  return chartCard({
+    prefix,
+    eyebrow: "Headline",
+    title: "Income vs expenses & net",
+    summary,
+    legend,
+    defs: `
+      ${hatchPattern(`${prefix}-hatch-income`, INCOME_COLOR)}
+      ${hatchPattern(`${prefix}-hatch-expense`, EXPENSE_COLOR)}
+    `,
+    body: `
+      ${yGridMarkup(domain.ticks, yScale, formatCompactShekel)}
+      ${zeroLineMarkup(domain.min, yScale)}
+      ${xLabelsMarkup(months, xCenter)}
+      ${bars}
+      ${netLine}
+      ${netMarkers}
+    `,
+  });
+}
+
+function buildCumulativeChart(series, months, partialIndex, partialLabel) {
+  const prefix = "cum2";
+  const n = series.length;
+  const values = series.map((point) => point.cumulative);
+  const domain = niceTicks(Math.min(0, ...values), Math.max(0, ...values));
+  const yScale = makeYScale(domain.min, domain.max);
+  const bandW = PLOT_W / n;
+  const xCenter = (index) => CHART.pad.left + bandW * (index + 0.5);
+  const points = values.map((value, index) => ({ x: xCenter(index), y: yScale(value) }));
+  const y0 = yScale(0);
+
+  const areaPath = `M ${points[0].x.toFixed(1)} ${y0.toFixed(1)} `
+    + points.map((point) => `L ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" ")
+    + ` L ${points.at(-1).x.toFixed(1)} ${y0.toFixed(1)} Z`;
+
+  const solidEnd = partialIndex >= 0 ? partialIndex - 1 : n - 1;
+  const line = linePathSegments(points, solidEnd, NET_COLOR);
+  const markers = series
+    .map((point, index) =>
+      marker(points[index].x, points[index].y, NET_COLOR, index === partialIndex,
+        `${formatMonthTick(point.month)} · Cumulative net`, shekelPrecise.format(point.cumulative)),
+    )
+    .join("");
+
+  const latest = values.at(-1);
+  const direction = latest >= 0 ? "building" : "draining";
+  const summary = `Running savings ${direction} to ${shekelPrecise.format(latest)} across ${n} months.`;
+  const legend = legendMarkup([
+    { label: "Cumulative net", color: NET_COLOR, shape: "area" },
+    ...(partialIndex >= 0 ? [{ label: `${partialLabel} partial`, color: NET_COLOR, shape: "dash" }] : []),
+  ]);
+
+  return chartCard({
+    prefix,
+    eyebrow: "Trajectory",
+    title: "Cumulative net / savings",
+    summary,
+    legend,
+    defs: `
+      <linearGradient id="${prefix}-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${NET_COLOR}" stop-opacity="0.28" />
+        <stop offset="100%" stop-color="${NET_COLOR}" stop-opacity="0.02" />
+      </linearGradient>
+    `,
+    body: `
+      ${yGridMarkup(domain.ticks, yScale, formatCompactShekel)}
+      <path class="chart-area" d="${areaPath}" fill="url(#${prefix}-fill)"></path>
+      ${zeroLineMarkup(domain.min, yScale)}
+      ${xLabelsMarkup(months, xCenter)}
+      ${line}
+      ${markers}
+    `,
+  });
+}
+
+function buildSavingsRateChart(series, months, partialIndex, partialLabel) {
+  const prefix = "sav3";
+  const n = series.length;
+  const rates = series.map((point) => point.rate).filter((rate) => rate !== null);
+  const domain = niceTicks(Math.min(0, ...rates), Math.max(0, ...rates, 0.1));
+  const yScale = makeYScale(domain.min, domain.max);
+  const bandW = PLOT_W / n;
+  const xCenter = (index) => CHART.pad.left + bandW * (index + 0.5);
+
+  const points = series.map((point, index) =>
+    point.rate === null ? null : { x: xCenter(index), y: yScale(point.rate), index },
+  );
+  const line = gappedLineMarkup(points, partialIndex, NET_COLOR);
+  const markers = series
+    .map((point, index) => {
+      if (point.rate === null) {
+        return "";
+      }
+      const coord = points[index];
+      return marker(coord.x, coord.y, NET_COLOR, index === partialIndex,
+        `${formatMonthTick(point.month)} · Savings rate`, percentFormatter.format(point.rate));
+    })
+    .join("");
+
+  const validRates = series.filter((point) => point.rate !== null);
+  const latest = validRates.at(-1);
+  const skipped = series.length - validRates.length;
+  const summary = latest
+    ? `Savings rate from ${percentFormatter.format(Math.min(...rates))} to ${percentFormatter.format(Math.max(...rates))}; latest ${percentFormatter.format(latest.rate)} in ${formatMonthTick(latest.month)}.${skipped ? ` ${skipped} month(s) with no income are skipped.` : ""}`
+    : "Savings rate is unavailable — no month has recorded income.";
+  const legend = legendMarkup([
+    { label: "Savings rate", color: NET_COLOR, shape: "line" },
+    ...(partialIndex >= 0 ? [{ label: `${partialLabel} partial`, color: NET_COLOR, shape: "dash" }] : []),
+  ]);
+
+  return chartCard({
+    prefix,
+    eyebrow: "Discipline",
+    title: "Savings rate over time",
+    summary,
+    legend,
+    body: `
+      ${yGridMarkup(domain.ticks, yScale, formatPercentTick)}
+      ${zeroLineMarkup(domain.min, yScale)}
+      ${xLabelsMarkup(months, xCenter)}
+      ${line}
+      ${markers}
+    `,
+  });
+}
+
+function buildCategoryTrendChart(categorySeries, partialIndex, partialLabel) {
+  const prefix = "cat4";
+  const { months, categories } = categorySeries;
+  const n = months.length;
+
+  if (categories.length === 0) {
+    return chartCard({
+      prefix,
+      eyebrow: "Composition",
+      title: "Top category spending trend",
+      summary: "No expense categories to chart yet.",
+      legend: "",
+      body: `<text class="chart-axis-label" x="${CHART.w / 2}" y="${CHART.h / 2}" text-anchor="middle">No expense data</text>`,
+    });
+  }
+
+  const maxValue = Math.max(1, ...categories.flatMap((category) => category.values));
+  const domain = niceTicks(0, maxValue);
+  const yScale = makeYScale(domain.min, domain.max);
+  const bandW = PLOT_W / n;
+  const xCenter = (index) => CHART.pad.left + bandW * (index + 0.5);
+
+  const lines = categories
+    .map((category, categoryIndex) => {
+      const color = CATEGORY_COLORS[categoryIndex % CATEGORY_COLORS.length];
+      const points = category.values.map((value, index) => ({ x: xCenter(index), y: yScale(value) }));
+      const solidEnd = partialIndex >= 0 ? partialIndex - 1 : n - 1;
+      const line = linePathSegments(points, solidEnd, color);
+      const markers = category.values
+        .map((value, index) =>
+          marker(points[index].x, points[index].y, color, index === partialIndex,
+            `${formatMonthTick(months[index])} · ${category.name}`, shekelPrecise.format(value)),
+        )
+        .join("");
+      return `<g class="chart-series">${line}${markers}</g>`;
+    })
+    .join("");
+
+  const summary = `Top ${categories.length} expense categories by month: ${categories.map((category) => category.name).join(", ")}.`;
+  const legend = legendMarkup(
+    categories.map((category, index) => ({
+      label: category.name,
+      color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+      shape: "line",
+    })),
+  );
+
+  return chartCard({
+    prefix,
+    eyebrow: "Composition",
+    title: "Top category spending trend",
+    summary,
+    legend,
+    body: `
+      ${yGridMarkup(domain.ticks, yScale, formatCompactShekel)}
+      ${xLabelsMarkup(months, xCenter)}
+      ${lines}
+    `,
+  });
+}
+
+/* ── Chart primitives ─────────────────────────────────────────────────────── */
+
+function chartCard({ prefix, eyebrow, title, summary, legend, defs = "", body }) {
+  const titleId = `${prefix}-title`;
+  const descId = `${prefix}-desc`;
+  return `
+    <figure class="chart-card">
+      <figcaption class="chart-caption">
+        <div class="chart-caption__text">
+          <p class="eyebrow">${escapeHtml(eyebrow)}</p>
+          <h3 id="${titleId}">${escapeHtml(title)}</h3>
+          <p class="chart-summary">${escapeHtml(summary)}</p>
+        </div>
+        ${legend}
+      </figcaption>
+      <div class="chart-figure">
+        <svg viewBox="0 0 ${CHART.w} ${CHART.h}" preserveAspectRatio="xMidYMid meet" role="img"
+          aria-labelledby="${titleId} ${descId}">
+          <title id="${titleId}">${escapeHtml(title)}</title>
+          <desc id="${descId}">${escapeHtml(summary)}</desc>
+          <defs>${defs}</defs>
+          ${body}
+        </svg>
+      </div>
+    </figure>
+  `;
+}
+
+function makeYScale(min, max) {
+  const span = max - min || 1;
+  return (value) => CHART.pad.top + PLOT_H * (1 - (value - min) / span);
+}
+
+function niceTicks(min, max, count = 4) {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) {
+    max = (Number.isFinite(max) ? max : 0) + 1;
+    min = Number.isFinite(min) ? Math.min(min, max - 1) : max - 1;
+  }
+  const rawStep = (max - min) / count;
+  const magnitude = 10 ** Math.floor(Math.log10(Math.abs(rawStep) || 1));
+  const normalized = rawStep / magnitude;
+  let step;
+  if (normalized < 1.5) step = 1;
+  else if (normalized < 3) step = 2;
+  else if (normalized < 7) step = 5;
+  else step = 10;
+  step *= magnitude;
+  const niceMin = Math.floor(min / step) * step;
+  const niceMax = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let value = niceMin; value <= niceMax + step * 0.5; value += step) {
+    ticks.push(Math.round(value * 1e6) / 1e6);
+  }
+  return { min: niceMin, max: niceMax, ticks };
+}
+
+function yGridMarkup(ticks, yScale, formatter) {
+  return ticks
+    .map((tick) => {
+      const y = yScale(tick).toFixed(1);
+      return `
+        <line class="chart-grid" x1="${CHART.pad.left}" y1="${y}" x2="${CHART.pad.left + PLOT_W}" y2="${y}"></line>
+        <text class="chart-axis-label chart-axis-label--y" x="${CHART.pad.left - 12}" y="${y}"
+          text-anchor="end" dominant-baseline="middle">${escapeHtml(formatter(tick))}</text>`;
+    })
+    .join("");
+}
+
+function xLabelsMarkup(months, xCenter) {
+  const step = Math.max(1, Math.ceil(months.length / 9));
+  const y = CHART.pad.top + PLOT_H + 24;
+  return months
+    .map((month, index) => {
+      if (index % step !== 0 && index !== months.length - 1) {
+        return "";
+      }
+      return `<text class="chart-axis-label" x="${xCenter(index).toFixed(1)}" y="${y}" text-anchor="middle">${escapeHtml(formatMonthTick(month))}</text>`;
+    })
+    .join("");
+}
+
+function zeroLineMarkup(domainMin, yScale) {
+  if (domainMin >= 0) {
+    return "";
+  }
+  const y = yScale(0).toFixed(1);
+  return `<line class="chart-zero" x1="${CHART.pad.left}" y1="${y}" x2="${CHART.pad.left + PLOT_W}" y2="${y}"></line>`;
+}
+
+function linePathSegments(points, solidEnd, color) {
+  if (points.length === 1) {
+    return "";
+  }
+  const solid = points.slice(0, solidEnd + 1);
+  const solidPath = solid.length > 1
+    ? `<path class="chart-line" d="${polyline(solid)}" stroke="${color}"></path>`
+    : "";
+  let dashedPath = "";
+  if (solidEnd < points.length - 1) {
+    dashedPath = `<path class="chart-line chart-line--partial" d="${polyline(points.slice(solidEnd))}" stroke="${color}"></path>`;
+  }
+  return `${solidPath}${dashedPath}`;
+}
+
+function gappedLineMarkup(points, partialIndex, color) {
+  const segments = [];
+  let run = [];
+  for (const point of points) {
+    if (point === null) {
+      if (run.length > 1) {
+        segments.push(run);
+      }
+      run = [];
+    } else {
+      run.push(point);
+    }
+  }
+  if (run.length > 1) {
+    segments.push(run);
+  }
+  return segments
+    .map((segment) => {
+      const partial = partialIndex >= 0 && segment.at(-1).index === partialIndex && segment.length > 1;
+      if (!partial) {
+        return `<path class="chart-line" d="${polyline(segment)}" stroke="${color}"></path>`;
+      }
+      const solid = segment.slice(0, segment.length - 1);
+      const dashed = segment.slice(segment.length - 2);
+      return `${solid.length > 1 ? `<path class="chart-line" d="${polyline(solid)}" stroke="${color}"></path>` : ""}<path class="chart-line chart-line--partial" d="${polyline(dashed)}" stroke="${color}"></path>`;
+    })
+    .join("");
+}
+
+function polyline(points) {
+  return points
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+    .join(" ");
+}
+
+function marker(x, y, color, partial, title, value) {
+  const cls = partial ? "chart-marker chart-marker--partial" : "chart-marker";
+  return `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${partial ? "#fffaf0" : color}" stroke="${color}" ${tip(title, value)}><title>${escapeHtml(`${title}: ${value}`)}</title></circle>`;
+}
+
+function hatchPattern(id, color) {
+  return `
+    <pattern id="${id}" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="${color}" opacity="0.18"></rect>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="${color}" stroke-width="2.4"></line>
+    </pattern>`;
+}
+
+function legendMarkup(items) {
+  if (!items.length) {
+    return "";
+  }
+  const entries = items
+    .map((item) => {
+      const swatch = legendSwatch(item);
+      return `<span class="chart-legend__item">${swatch}<span>${escapeHtml(item.label)}</span></span>`;
+    })
+    .join("");
+  return `<div class="chart-legend" aria-hidden="true">${entries}</div>`;
+}
+
+function legendSwatch(item) {
+  const color = item.color || "var(--muted)";
+  if (item.shape === "line") {
+    return `<span class="chart-legend__swatch chart-legend__swatch--line" style="--legend:${color}"></span>`;
+  }
+  if (item.shape === "dash") {
+    return `<span class="chart-legend__swatch chart-legend__swatch--dash" style="--legend:${color}"></span>`;
+  }
+  if (item.shape === "area") {
+    return `<span class="chart-legend__swatch chart-legend__swatch--area" style="--legend:${color}"></span>`;
+  }
+  if (item.shape === "hatch") {
+    return `<span class="chart-legend__swatch chart-legend__swatch--hatch"></span>`;
+  }
+  return `<span class="chart-legend__swatch" style="--legend:${color}"></span>`;
+}
+
+function tip(title, value) {
+  return `data-tip-title="${escapeHtml(title)}" data-tip-value="${escapeHtml(value)}"`;
+}
+
+function setupChartTooltips() {
+  if (chartTooltipReady || !elements.charts || !elements.chartTooltip) {
+    return;
+  }
+  chartTooltipReady = true;
+  const container = elements.charts;
+  const tooltip = elements.chartTooltip;
+
+  const show = (target, clientX, clientY) => {
+    tooltip.innerHTML = `
+      <span class="chart-tooltip__title">${escapeHtml(target.dataset.tipTitle)}</span>
+      <span class="chart-tooltip__value">${escapeHtml(target.dataset.tipValue)}</span>`;
+    tooltip.hidden = false;
+    tooltip.setAttribute("aria-hidden", "false");
+    positionTooltip(clientX, clientY);
+  };
+  const hide = () => {
+    tooltip.hidden = true;
+    tooltip.setAttribute("aria-hidden", "true");
+  };
+
+  container.addEventListener("pointerover", (event) => {
+    const target = event.target.closest("[data-tip-title]");
+    if (target) {
+      show(target, event.clientX, event.clientY);
+    }
+  });
+  container.addEventListener("pointermove", (event) => {
+    if (!tooltip.hidden) {
+      positionTooltip(event.clientX, event.clientY);
+    }
+  });
+  container.addEventListener("pointerout", (event) => {
+    if (event.target.closest("[data-tip-title]")) {
+      hide();
+    }
+  });
+  container.addEventListener("pointerleave", hide);
+}
+
+function positionTooltip(clientX, clientY) {
+  const tooltip = elements.chartTooltip;
+  const offset = 16;
+  const rect = tooltip.getBoundingClientRect();
+  let x = clientX + offset;
+  let y = clientY + offset;
+  if (x + rect.width > window.innerWidth - 8) {
+    x = clientX - rect.width - offset;
+  }
+  if (y + rect.height > window.innerHeight - 8) {
+    y = clientY - rect.height - offset;
+  }
+  tooltip.style.left = `${Math.max(8, x)}px`;
+  tooltip.style.top = `${Math.max(8, y)}px`;
+}
+
+function formatCompactShekel(value) {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+  if (abs >= 1000) {
+    const thousands = abs / 1000;
+    const digits = thousands >= 10 || Number.isInteger(thousands) ? 0 : 1;
+    return `${sign}₪${thousands.toFixed(digits)}k`;
+  }
+  return `${sign}₪${Math.round(abs)}`;
+}
+
+function formatPercentTick(value) {
+  return `${Math.round(value * 100)}%`;
+}
+
+function formatMonthTick(month) {
+  const [year, monthNumber] = String(month).split("-").map(Number);
+  if (!year || !monthNumber) {
+    return month;
+  }
+  const label = new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(year, monthNumber - 1, 1));
+  return `${label} ’${String(year).slice(-2)}`;
 }
