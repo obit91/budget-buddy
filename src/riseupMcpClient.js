@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 
+const DEFAULT_VERIFY_TIMEOUT_MS = 8000;
+
 let clientPromise;
 
 async function getClient() {
@@ -15,6 +17,22 @@ async function getClient() {
   }
 
   return clientPromise;
+}
+
+export async function resetRiseUpClient() {
+  const pending = clientPromise;
+  clientPromise = undefined;
+
+  if (!pending) {
+    return;
+  }
+
+  try {
+    const client = await pending;
+    await client.close();
+  } catch {
+    // A failed or already-closed client needs no further cleanup.
+  }
 }
 
 async function connectClient() {
@@ -41,6 +59,118 @@ export async function getBudget(month) {
 export async function getTransactions(month) {
   const transactions = await callRiseUpTool("get_transactions", { cashflowMonth: month });
   return validateTransactionsResponse(transactions);
+}
+
+export async function verifyRiseUpPat(options = {}) {
+  const {
+    pat = process.env.RISEUP_PAT,
+    timeoutMs = DEFAULT_VERIFY_TIMEOUT_MS,
+    probe = defaultVerifyProbe,
+  } = options;
+
+  if (typeof pat !== "string" || pat.trim() === "") {
+    return { state: "missing" };
+  }
+
+  const token = pat.trim();
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer;
+
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
+  try {
+    await probe(token, controller.signal);
+    return { state: "valid" };
+  } catch (error) {
+    return { state: timedOut ? "error" : classifyVerifyError(error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function defaultVerifyProbe(pat, signal) {
+  const client = new Client({
+    name: "budget-buddy-pat-verify",
+    version: "0.1.0",
+  });
+
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [require.resolve("@riseup-oss/mcp/dist/index.js")],
+    env: buildRiseUpMcpEnv({ ...process.env, RISEUP_PAT: pat }),
+  });
+
+  const abortTeardown = () => {
+    void closeQuietly(client);
+  };
+
+  if (signal) {
+    if (signal.aborted) {
+      await closeQuietly(client);
+      throw new Error("RiseUp MCP verification aborted.");
+    }
+    signal.addEventListener("abort", abortTeardown, { once: true });
+  }
+
+  try {
+    await client.connect(transport);
+    const response = await client.callTool(
+      { name: "get_budget", arguments: { date: currentCashflowMonth() } },
+      undefined,
+      signal ? { signal } : undefined,
+    );
+
+    if (response && response.isError) {
+      const error = new Error("RiseUp MCP verification call failed.");
+      error.verifyState = looksLikeAuthFailure(extractText(response)) ? "invalid" : "error";
+      throw error;
+    }
+  } finally {
+    if (signal) {
+      signal.removeEventListener("abort", abortTeardown);
+    }
+    await closeQuietly(client);
+  }
+}
+
+function classifyVerifyError(error) {
+  if (error && error.verifyState === "invalid") {
+    return "invalid";
+  }
+
+  if (error && typeof error.message === "string" && looksLikeAuthFailure(error.message)) {
+    return "invalid";
+  }
+
+  return "error";
+}
+
+function looksLikeAuthFailure(text) {
+  if (typeof text !== "string" || text === "") {
+    return false;
+  }
+
+  return /unauthor|forbidden|invalid\s*(?:pat|token|credential)|(?:pat|token|credential)\s*(?:is\s*)?invalid|permission|\b401\b|\b403\b|authenticat|not\s+authorized|access\s+denied/i.test(
+    text,
+  );
+}
+
+async function closeQuietly(client) {
+  try {
+    await client.close();
+  } catch {
+    // Best-effort teardown; verification never depends on a clean close.
+  }
+}
+
+function currentCashflowMonth(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
 async function callRiseUpTool(name, args) {

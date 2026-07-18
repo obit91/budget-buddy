@@ -54,7 +54,27 @@ Required local setup:
    MCP server receives the updated environment. Do not commit `.env` or any real
    token. The MCP server inherits `RISEUP_PAT` from the user environment.
 
-Privacy/safety notes:
+### In-app token setup (gate)
+
+If `RISEUP_PAT` is not present in the environment when the website starts, the
+app gates on a working token: the frontend shows a setup screen where you paste
+your RiseUp PAT. The backend verifies the token with a lightweight RiseUp MCP
+call and, only if it works, persists it to a local, git-ignored file next to the
+cache (`$BUDGET_BUDDY_CACHE_DIR/riseup-pat`, default `~/.budget-buddy/cache/riseup-pat`)
+with strict permissions (`0600` file, `0700` directory). On the next server
+start the stored token is loaded back into `RISEUP_PAT` (and inherited by the
+allowlisted MCP child), so you only enter it once. The token is never returned
+to the browser, never logged, and never written to the repo or `.squad/`.
+
+Backend contract (all routes are loopback-only):
+
+- `GET /api/pat-status` → `{ configured, valid, state }` where `state` is one of
+  `valid`, `invalid`, `missing`, or `error`. Never includes the token.
+- `POST /api/pat` with `{ "pat": "<token>" }` → `{ ok: true, state: "valid" }`
+  when the token verifies (and is then persisted), or `{ ok: false, state, message }`
+  with a generic message when it does not. Invalid input returns `400`.
+
+
 
 - RiseUp MCP responses can contain sensitive personal financial data. Query it
   only with the account holder's explicit intent.
