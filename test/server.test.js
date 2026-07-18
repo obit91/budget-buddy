@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  handleInsightsConfigAction,
+  handleInsightsConfigGet,
   isAllowedHost,
   isAllowedOrigin,
   validateSyncRequest,
@@ -58,5 +60,86 @@ test("POST /api/exclusions requests validate type, value, and flag", () => {
   assert.throws(
     () => validateExclusionRequest({ type: "merchant", value: "Wolt", excluded: "yes" }),
     /must be a boolean/,
+  );
+});
+
+test("GET /api/insights/config returns the config snapshot shape", async () => {
+  const snapshot = {
+    configured: true,
+    selected: {
+      id: "copilot",
+      label: "GitHub Copilot CLI",
+      builtin: true,
+      argvPrompt: true,
+      fullPermissions: true,
+      available: true,
+    },
+    builtins: [
+      {
+        id: "copilot",
+        label: "GitHub Copilot CLI",
+        builtin: true,
+        argvPrompt: true,
+        fullPermissions: true,
+        available: true,
+      },
+    ],
+    customAgents: [],
+  };
+
+  const result = await handleInsightsConfigGet({
+    env: {},
+    getSnapshot: async (env) => {
+      assert.deepEqual(env, {});
+      return snapshot;
+    },
+  });
+
+  assert.deepEqual(result, snapshot);
+});
+
+test("POST /api/insights/config supports select, add, and remove actions", async () => {
+  const calls = [];
+  const snapshot = {
+    configured: false,
+    selected: null,
+    builtins: [],
+    customAgents: [],
+  };
+  const deps = {
+    env: {},
+    selectAgent: async (id) => calls.push(["select", id]),
+    addAgent: async (body) => calls.push(["add", body.command, body.args, body.label]),
+    removeAgent: async (id) => calls.push(["remove", id]),
+    getSnapshot: async () => snapshot,
+  };
+
+  assert.deepEqual(
+    await handleInsightsConfigAction({ action: "select", agent: "copilot" }, deps),
+    snapshot,
+  );
+  assert.deepEqual(
+    await handleInsightsConfigAction(
+      { action: "add", command: "llm", args: ["--json"], label: "Local LLM" },
+      deps,
+    ),
+    snapshot,
+  );
+  assert.deepEqual(
+    await handleInsightsConfigAction({ action: "remove", id: "custom:local-llm" }, deps),
+    snapshot,
+  );
+
+  assert.deepEqual(calls, [
+    ["select", "copilot"],
+    ["add", "llm", ["--json"], "Local LLM"],
+    ["remove", "custom:local-llm"],
+  ]);
+});
+
+test("POST /api/insights/config rejects invalid actions with 400", async () => {
+  await assert.rejects(
+    () => handleInsightsConfigAction({ action: "rename", id: "copilot" }),
+    (error) => error.statusCode === 400 && /Invalid insights config action/.test(error.message),
   );
 });

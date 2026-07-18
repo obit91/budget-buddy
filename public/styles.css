@@ -632,6 +632,67 @@ button:disabled {
   font-weight: 600;
 }
 
+.ai-insights__agent-disclosure {
+  margin: var(--space-3) 0 0;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  background: var(--warning-weak);
+  color: var(--warning);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.ai-insights__current {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.ai-insights__current-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.ai-insights__chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  padding: 3px 9px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.ai-insights__chip--ok {
+  border-color: var(--success-border);
+  background: var(--success-weak);
+  color: var(--success);
+}
+
+.ai-insights__chip--attention {
+  border-color: var(--warning-border);
+  background: var(--warning-weak);
+  color: var(--warning);
+}
+
+.ai-insights__chip--error {
+  border-color: var(--danger-border);
+  background: var(--danger-weak);
+  color: var(--danger-hover);
+}
+
 .ai-insights__consent {
   display: flex;
   align-items: flex-start;
@@ -682,10 +743,112 @@ button:disabled {
   line-height: 1.55;
 }
 
+.ai-insights__picker {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 900px;
+  margin-top: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  background: var(--surface-2);
+}
+
+.ai-insights__picker-heading,
+.ai-insights__group-heading,
+.ai-insights__agent-card-head,
+.ai-insights__agent-card-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.ai-insights__picker-heading,
+.ai-insights__group-heading,
+.ai-insights__agent-card-head {
+  justify-content: space-between;
+}
+
+.ai-insights__picker h3,
+.ai-insights__picker h4,
+.ai-insights__picker h5 {
+  margin: 0;
+}
+
+.ai-insights__agent-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.ai-insights__agent-group {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface);
+}
+
+.ai-insights__agent-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.ai-insights__agent-card {
+  display: grid;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface);
+}
+
+.ai-insights__agent-card.is-selected {
+  border-color: var(--primary-border);
+  background: var(--primary-weak);
+}
+
+.ai-insights__agent-card h5 {
+  font-size: 0.95rem;
+}
+
+.ai-insights__agent-card p,
+.ai-insights__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.ai-insights__agent-card code {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: var(--space-1);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.ai-insights__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.ai-insights__agent-card-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .ai-insights__setup {
   display: grid;
   gap: var(--space-2);
-  max-width: 620px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--surface);
 }
 
 .ai-insights__setup-lead {
@@ -730,6 +893,10 @@ button:disabled {
 .ai-insights__input:focus {
   border-color: var(--primary);
   box-shadow: var(--focus-ring);
+}
+
+.ai-insights__input[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 
 .ai-insights__field-hint {
@@ -1655,6 +1822,7 @@ tr.is-excluded .amount {
   .cards,
   .two-column,
   .insights,
+  .ai-insights__agent-groups,
   .sync-panel,
   .danger-zone {
     grid-template-columns: 1fr;
@@ -1713,6 +1881,26 @@ tr.is-excluded .amount {
   }
 
   .filter-field--actions button {
+    width: 100%;
+  }
+
+  .ai-insights__picker,
+  .ai-insights__agent-group,
+  .ai-insights__agent-card,
+  .ai-insights__setup {
+    padding: var(--space-3);
+  }
+
+  .ai-insights__picker-heading,
+  .ai-insights__agent-card-head,
+  .ai-insights__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ai-insights__actions button,
+  .ai-insights__agent-card-actions,
+  .ai-insights__agent-card-actions button {
     width: 100%;
   }
 }

@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveInsightsRange, buildGenerateLabel } from "../public/insightsView.js";
+import {
+  resolveInsightsRange,
+  buildGenerateLabel,
+  usesArgvPromptDelivery,
+} from "../public/insightsView.js";
 
 const TODAY = new Date(2026, 6, 18); // 2026-07-18
 
@@ -92,4 +96,12 @@ test("buildGenerateLabel appends the resolved range label", () => {
 test("buildGenerateLabel falls back to 3 months back when the label is missing", () => {
   assert.equal(buildGenerateLabel({}), "Generate insights · 3 months back");
   assert.equal(buildGenerateLabel(null), "Generate insights · 3 months back");
+});
+
+test("usesArgvPromptDelivery matches backend substring detection", () => {
+  assert.equal(usesArgvPromptDelivery(["--prompt", "{prompt}"]), true);
+  assert.equal(usesArgvPromptDelivery(["--input={prompt}", "--format=json"]), true);
+  assert.equal(usesArgvPromptDelivery(["prefix-{prompt}-suffix"]), true);
+  assert.equal(usesArgvPromptDelivery(["--prompt", "literal"]), false);
+  assert.equal(usesArgvPromptDelivery(null), false);
 });

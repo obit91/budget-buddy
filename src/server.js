@@ -21,9 +21,11 @@ import {
 import { getBudget, getTransactions, resetRiseUpClient, verifyRiseUpPat } from "./riseupMcpClient.js";
 import { applyPatToEnv, loadStoredPatIntoEnv, writeStoredPat } from "./patStore.js";
 import {
-  getInsightsConfig,
-  validateInsightsConfigInput,
-  writeInsightsConfig,
+  addCustomInsightsAgent,
+  getInsightsConfigSnapshot,
+  getSelectedInsightsAgent,
+  removeCustomInsightsAgent,
+  selectInsightsAgent,
 } from "./insightsConfig.js";
 import { resolveInsightsRange } from "./insightsRange.js";
 import { buildInsightsContext } from "./insightsContext.js";
@@ -138,20 +140,15 @@ async function handleApi(request, response, url) {
   }
 
   if (request.method === "GET" && url.pathname === "/api/insights/config") {
-    const config = await getInsightsConfig();
-    sendJson(response, 200, {
-      configured: config.configured,
-      label: config.configured ? config.label : null,
-      source: config.source,
-    });
+    const config = await handleInsightsConfigGet();
+    sendJson(response, 200, config);
     return;
   }
 
   if (request.method === "POST" && url.pathname === "/api/insights/config") {
     const body = await readJsonBody(request);
-    const validated = validateInsightsConfigInput(body);
-    const saved = await writeInsightsConfig(validated);
-    sendJson(response, 200, { ok: true, configured: true, label: saved.label });
+    const config = await handleInsightsConfigAction(body);
+    sendJson(response, 200, config);
     return;
   }
 
@@ -343,9 +340,40 @@ export async function handlePatSubmission(body, deps = {}) {
   };
 }
 
+export async function handleInsightsConfigGet(deps = {}) {
+  const { getSnapshot = getInsightsConfigSnapshot, env = process.env } = deps;
+  return getSnapshot(env, deps);
+}
+
+export async function handleInsightsConfigAction(body = {}, deps = {}) {
+  const {
+    selectAgent = selectInsightsAgent,
+    addAgent = addCustomInsightsAgent,
+    removeAgent = removeCustomInsightsAgent,
+    getSnapshot = getInsightsConfigSnapshot,
+    env = process.env,
+  } = deps;
+
+  const action = typeof body?.action === "string" ? body.action.trim().toLowerCase() : "";
+
+  if (action === "select") {
+    await selectAgent(body.agent);
+  } else if (action === "add") {
+    await addAgent(body);
+  } else if (action === "remove") {
+    await removeAgent(body.id);
+  } else {
+    const error = new Error("Invalid insights config action.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return getSnapshot(env, deps);
+}
+
 export async function handleInsightsGenerate(body, deps = {}) {
   const {
-    getConfig = getInsightsConfig,
+    getSelectedAgent = getSelectedInsightsAgent,
     loadCache = readCache,
     loadExclusions = readExclusions,
     resolveRange = resolveInsightsRange,
@@ -355,14 +383,22 @@ export async function handleInsightsGenerate(body, deps = {}) {
     parseResponse = parseInsightsResponse,
     now = () => new Date().toISOString(),
     state = insightsGenerationState,
+    env = process.env,
   } = deps;
 
   if (body?.consent !== true) {
-    return { status: 400, body: { error: "consent_required" } };
+    return {
+      status: 400,
+      body: {
+        state: "consent_required",
+        error: "consent_required",
+        message: "AI insights generation requires consent.",
+      },
+    };
   }
 
-  const config = await getConfig();
-  if (!config.configured) {
+  const agent = await getSelectedAgent(env, deps);
+  if (!agent) {
     return {
       status: 200,
       body: {
@@ -373,6 +409,21 @@ export async function handleInsightsGenerate(body, deps = {}) {
         insights: [],
         raw: "",
         message: "No AI insights agent is configured yet.",
+      },
+    };
+  }
+
+  if (!agent.available) {
+    return {
+      status: 200,
+      body: {
+        state: "agent_unavailable",
+        generatedAt: now(),
+        range: null,
+        agent: formatInsightsAgentForResponse(agent),
+        insights: [],
+        raw: "",
+        message: unavailableAgentMessage(agent),
       },
     };
   }
@@ -388,7 +439,7 @@ export async function handleInsightsGenerate(body, deps = {}) {
           state: "invalid_range",
           generatedAt: now(),
           range: null,
-          agent: { label: config.label },
+          agent: formatInsightsAgentForResponse(agent),
           insights: [],
           raw: "",
           message: "The requested date range is not valid.",
@@ -407,7 +458,7 @@ export async function handleInsightsGenerate(body, deps = {}) {
         state: "busy",
         generatedAt: now(),
         range: { start: range.start, end: range.end, label: range.label },
-        agent: { label: config.label },
+        agent: formatInsightsAgentForResponse(agent),
         insights: [],
         raw: "",
         message: "An insights generation is already running. Try again shortly.",
@@ -420,7 +471,7 @@ export async function handleInsightsGenerate(body, deps = {}) {
     const [cache, exclusions] = await Promise.all([loadCache(), loadExclusions()]);
     const context = buildContext(cache, exclusions, range);
     const prompt = buildPrompt(context);
-    const result = await runAgent(config, prompt);
+    const result = await runAgent(agent, prompt);
     const generatedAt = now();
     const envelopeRange = { start: range.start, end: range.end, label: range.label };
 
@@ -431,7 +482,7 @@ export async function handleInsightsGenerate(body, deps = {}) {
           state: result.state,
           generatedAt,
           range: envelopeRange,
-          agent: { label: config.label },
+          agent: formatInsightsAgentForResponse(agent),
           insights: [],
           raw: "",
           message: result.message,
@@ -446,7 +497,7 @@ export async function handleInsightsGenerate(body, deps = {}) {
         state: "ok",
         generatedAt,
         range: envelopeRange,
-        agent: { label: config.label },
+        agent: formatInsightsAgentForResponse(agent),
         insights: parsed.insights,
         raw: parsed.raw,
       },
@@ -454,6 +505,24 @@ export async function handleInsightsGenerate(body, deps = {}) {
   } finally {
     state.running = false;
   }
+}
+
+function formatInsightsAgentForResponse(agent) {
+  return {
+    id: agent.id,
+    label: agent.label,
+    builtin: Boolean(agent.builtin),
+    argvPrompt: Boolean(agent.argvPrompt),
+    fullPermissions: Boolean(agent.fullPermissions),
+    available: Boolean(agent.available),
+  };
+}
+
+function unavailableAgentMessage(agent) {
+  if (agent.unavailableReason === "copilot_not_installed" || agent.id === "copilot") {
+    return "GitHub Copilot CLI isn't installed. Install it with: npm install -g @github/copilot";
+  }
+  return "The selected insights agent is not available. Check that it is installed and try again.";
 }
 
 export function isTrustedLocalRequest(request) {
