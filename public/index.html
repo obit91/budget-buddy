@@ -34,6 +34,9 @@
         <button class="tab" type="button" data-tab="trends" aria-controls="trendsPanel" aria-selected="false">
           Trends
         </button>
+        <button class="tab" type="button" data-tab="charts" aria-controls="chartsPanel" aria-selected="false">
+          Charts
+        </button>
         <button class="tab" type="button" data-tab="breakdown" aria-controls="breakdownPanel" aria-selected="false">
           Breakdown
         </button>
@@ -98,6 +101,22 @@
             </div>
           </div>
           <div id="monthlyTrends" class="trend-list"></div>
+        </section>
+      </section>
+
+      <section id="chartsPanel" class="tab-panel" data-panel="charts">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Cash flow over time</p>
+              <h2>Visual analytics</h2>
+              <p class="panel-note">
+                Charts derive from locally cached, exclusion-aware cash flow, so they stay in step
+                with Overview and Trends. The latest month may be partial until it is complete and synced.
+              </p>
+            </div>
+          </div>
+          <div id="charts" class="charts-grid"></div>
         </section>
       </section>
 
@@ -317,6 +336,7 @@
     </dialog>
 
     <div id="toast" class="toast" role="alert" aria-live="assertive" hidden></div>
+    <div id="chartTooltip" class="chart-tooltip" role="status" aria-hidden="true" hidden></div>
 
     <script src="/app.js" type="module"></script>
   </body>
