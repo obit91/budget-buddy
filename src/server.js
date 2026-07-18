@@ -18,7 +18,8 @@ import {
   validateExclusionRequest,
   writeExclusions,
 } from "./exclusions.js";
-import { getBudget, getTransactions } from "./riseupMcpClient.js";
+import { getBudget, getTransactions, resetRiseUpClient, verifyRiseUpPat } from "./riseupMcpClient.js";
+import { applyPatToEnv, loadStoredPatIntoEnv, writeStoredPat } from "./patStore.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
@@ -26,6 +27,7 @@ const port = Number(process.env.PORT || 3333);
 const loopbackHost = "127.0.0.1";
 const allowedSyncModes = new Set(["initial", "recent", "older", "reset"]);
 const maxSyncMonths = 12;
+const maxPatLength = 4096;
 
 let syncState = {
   running: false,
@@ -57,7 +59,13 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-export function startServer() {
+export async function startServer() {
+  try {
+    await loadStoredPatIntoEnv();
+  } catch {
+    console.error("Could not load a stored RiseUp token. Continuing without it.");
+  }
+
   server.listen(port, loopbackHost, () => {
     console.log(`Budget Buddy is running at http://${loopbackHost}:${port}`);
     void bootstrapSync();
@@ -75,6 +83,19 @@ async function handleApi(request, response, url) {
       },
       hasRiseUpPat: Boolean(process.env.RISEUP_PAT),
     });
+    return;
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/pat-status") {
+    const status = await handlePatStatus();
+    sendJson(response, 200, status);
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/pat") {
+    const body = await readJsonBody(request);
+    const result = await handlePatSubmission(body);
+    sendJson(response, result.status, result.body);
     return;
   }
 
@@ -217,6 +238,73 @@ export function validateSyncRequest(body = {}) {
   return { mode, months };
 }
 
+export function validatePatInput(body = {}) {
+  const raw = body && typeof body === "object" ? body.pat : undefined;
+  if (typeof raw !== "string") {
+    const error = new Error("A RiseUp token is required.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const pat = raw.trim();
+  if (pat === "") {
+    const error = new Error("A RiseUp token is required.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (pat.length > maxPatLength) {
+    const error = new Error("That RiseUp token is not valid.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return pat;
+}
+
+export async function handlePatStatus(deps = {}) {
+  const { verify = verifyRiseUpPat, env = process.env } = deps;
+  const { state } = await verify();
+
+  return {
+    configured: Boolean(env.RISEUP_PAT),
+    valid: state === "valid",
+    state,
+  };
+}
+
+export async function handlePatSubmission(body, deps = {}) {
+  const {
+    verify = verifyRiseUpPat,
+    persist = writeStoredPat,
+    applyEnv = applyPatToEnv,
+    resetClient = resetRiseUpClient,
+  } = deps;
+
+  const pat = validatePatInput(body);
+  const { state } = await verify({ pat });
+
+  if (state === "valid") {
+    await persist(pat);
+    applyEnv(pat);
+    await resetClient();
+    return { status: 200, body: { ok: true, state: "valid" } };
+  }
+
+  const resolvedState = state === "invalid" ? "invalid" : "error";
+  return {
+    status: 200,
+    body: {
+      ok: false,
+      state: resolvedState,
+      message:
+        resolvedState === "invalid"
+          ? "That RiseUp token did not work. Check it and try again."
+          : "Could not verify the RiseUp token right now. Try again shortly.",
+    },
+  };
+}
+
 export function isTrustedLocalRequest(request) {
   return isAllowedHost(request.headers.host) && isAllowedOrigin(request.headers.origin);
 }
@@ -334,5 +422,5 @@ function contentType(filePath) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  startServer();
+  void startServer();
 }

@@ -6,7 +6,86 @@
     <title>Budget Buddy · Local Analytics</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
-  <body>
+  <body data-view="boot">
+    <div id="patGate" class="pat-gate" aria-label="RiseUp connection setup">
+      <div class="pat-gate__panel">
+        <section class="pat-gate__view pat-gate__view--loading" role="status" aria-live="polite">
+          <p class="eyebrow">Budget Buddy</p>
+          <h1 class="pat-gate__title">Checking your RiseUp connection…</h1>
+          <span class="pat-gate__spinner" aria-hidden="true"></span>
+          <p class="pat-gate__lead">One moment while we confirm your local access token.</p>
+        </section>
+
+        <section class="pat-gate__view pat-gate__view--setup" aria-labelledby="patSetupTitle">
+          <p class="eyebrow">Private local financial atelier</p>
+          <h1 class="pat-gate__title" id="patSetupTitle">Connect your RiseUp account</h1>
+          <p class="pat-gate__lead">
+            Budget Buddy reads your cash-flow history through the RiseUp MCP using a
+            <strong>Personal Access Token</strong> (PAT). Paste yours below to unlock the dashboard.
+          </p>
+          <ul class="pat-gate__assurances">
+            <li>Stays on this machine — the token is sent only to your local server on <code>127.0.0.1</code>.</li>
+            <li>Stored locally on your computer; it is never uploaded, logged, or shared.</li>
+            <li>Used only to sync your RiseUp data into the local cache for this site.</li>
+          </ul>
+
+          <form id="patForm" class="pat-form" novalidate autocomplete="off">
+            <label class="pat-form__label" for="patInput">RiseUp Personal Access Token</label>
+            <div class="pat-form__field">
+              <input
+                id="patInput"
+                name="pat"
+                type="password"
+                class="pat-form__input"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                required
+                placeholder="Paste your RiseUp PAT"
+                aria-describedby="patHint patError"
+              />
+              <button
+                id="patToggle"
+                type="button"
+                class="pat-form__toggle"
+                aria-pressed="false"
+                aria-controls="patInput"
+              >
+                Show
+              </button>
+            </div>
+            <p id="patHint" class="pat-form__hint">
+              The token stays in this field only until you submit, then it is cleared.
+            </p>
+            <p id="patError" class="pat-form__error" role="alert" aria-live="assertive" hidden></p>
+
+            <button id="patSubmit" type="submit" class="pat-form__submit">
+              <span class="pat-form__spinner" aria-hidden="true"></span>
+              <span class="pat-form__submit-label" id="patSubmitLabel">Verify &amp; continue</span>
+            </button>
+          </form>
+
+          <p class="pat-gate__alt">
+            Prefer the command line? Advanced users can run
+            <code>node scripts/setup-riseup-pat.js</code> (see the project <strong>README</strong>,
+            “RiseUp MCP access”) and restart the server.
+          </p>
+        </section>
+
+        <section class="pat-gate__view pat-gate__view--error" role="alert" aria-labelledby="patErrorTitle">
+          <p class="eyebrow">Connection issue</p>
+          <h1 class="pat-gate__title" id="patErrorTitle">Couldn't verify your RiseUp connection right now</h1>
+          <p class="pat-gate__lead">
+            This is usually temporary. Your saved token has not been changed — try again in a moment.
+          </p>
+          <div class="pat-gate__actions">
+            <button id="patRetry" type="button" class="pat-gate__retry">Retry</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
     <header class="hero">
       <div class="hero-copy">
         <p class="eyebrow">Private local financial atelier</p>
