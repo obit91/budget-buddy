@@ -215,8 +215,19 @@
 
           <form id="insightsSetupForm" class="ai-insights__setup" novalidate autocomplete="off" hidden>
             <p class="ai-insights__setup-lead">
-              Wire up any command-line agent that reads a prompt on stdin and prints insights to
-              stdout. The prompt is sent on stdin — never as a command argument.
+              Wire up a command-line agent that prints insights to stdout. Most agents receive the
+              prompt on stdin, never as a command argument. Some agents — notably GitHub Copilot CLI
+              (<code>copilot</code>) — receive the prompt as a command argument and run with full
+              tool permissions.
+            </p>
+            <p class="ai-insights__field-hint" role="note">
+              For argument-delivered agents, the prompt includes your financial summary and may be
+              visible to other processes on your computer; the agent can also read files and run
+              commands on your machine. This does not apply to stdin agents.
+            </p>
+            <p class="ai-insights__field-hint">
+              Zero-config Copilot: enter just <code>copilot</code> as the command. Budget Buddy
+              invokes <code>copilot --prompt &lt;your prompt&gt; --allow-all-tools</code> for you.
             </p>
 
             <label class="ai-insights__field">
@@ -251,7 +262,8 @@
             </label>
             <p id="insightsArgsHint" class="ai-insights__field-hint">
               Space-separated static arguments (e.g. <code>-p</code> for Claude, or
-              <code>run mistral</code> for Ollama). Leave blank if none.
+              <code>run mistral</code> for Ollama). Use <code>{prompt}</code> only when you want
+              the prompt delivered in argv; <code>copilot</code> needs no arguments.
             </p>
 
             <label class="ai-insights__field">
