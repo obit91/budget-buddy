@@ -12,10 +12,12 @@ export const COPILOT_DEFAULT_MODEL = "auto";
 export const COPILOT_MODEL_OPTIONS = [
   { id: "auto", label: "Auto (Copilot picks)" },
   { id: "gpt-5-mini", label: "GPT-5 Mini — OpenAI, fast" },
-  { id: "gpt-5.4", label: "GPT-5.4 — OpenAI, high-end" },
+  { id: "gpt-5.4", label: "GPT-5.4 — OpenAI, mid" },
+  { id: "gpt-5.5", label: "GPT-5.5 — OpenAI, high-end" },
   { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash — Google, fast" },
   { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro — Google, high-end" },
   { id: "claude-haiku-4.5", label: "Claude Haiku 4.5 — Anthropic, fast" },
+  { id: "claude-sonnet-4.5", label: "Claude Sonnet 4.5 — Anthropic, mid" },
   { id: "claude-opus-4.7", label: "Claude Opus 4.7 — Anthropic, high-end" },
 ];
 
