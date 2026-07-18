@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countExclusions, formatExclusionSummary, summarizeGroupExclusion } from "../public/exclusions.js";
+import {
+  countExclusions,
+  countExclusionsForScope,
+  describeExclusionResetScope,
+  formatExclusionSummary,
+  isExclusionResetScope,
+  resetExclusionConfirmMessage,
+  resetExclusionSuccessMessage,
+  summarizeGroupExclusion,
+} from "../public/exclusions.js";
 
 test("countExclusions sums transaction, category, and merchant rules", () => {
   assert.equal(
@@ -14,6 +23,44 @@ test("countExclusions tolerates missing or malformed input", () => {
   assert.equal(countExclusions(null), 0);
   assert.equal(countExclusions({}), 0);
   assert.equal(countExclusions({ transactions: "nope", categories: null }), 0);
+});
+
+const scopedExclusions = { transactions: ["a", "b"], categories: ["Food"], merchants: [] };
+
+test("isExclusionResetScope recognizes only the supported scopes", () => {
+  assert.equal(isExclusionResetScope("all"), true);
+  assert.equal(isExclusionResetScope("transaction"), true);
+  assert.equal(isExclusionResetScope("category"), true);
+  assert.equal(isExclusionResetScope("merchant"), true);
+  assert.equal(isExclusionResetScope("account"), false);
+  assert.equal(isExclusionResetScope(""), false);
+  assert.equal(isExclusionResetScope(undefined), false);
+});
+
+test("countExclusionsForScope counts per scope and totals for 'all'", () => {
+  assert.equal(countExclusionsForScope(scopedExclusions, "all"), 3);
+  assert.equal(countExclusionsForScope(scopedExclusions, "transaction"), 2);
+  assert.equal(countExclusionsForScope(scopedExclusions, "category"), 1);
+  assert.equal(countExclusionsForScope(scopedExclusions, "merchant"), 0);
+  assert.equal(countExclusionsForScope(scopedExclusions, "unknown"), 0);
+  assert.equal(countExclusionsForScope(undefined, "all"), 0);
+  assert.equal(countExclusionsForScope(null, "category"), 0);
+});
+
+test("reset scope descriptions and messages read naturally", () => {
+  assert.equal(describeExclusionResetScope("all"), "cash-flow exclusions");
+  assert.equal(describeExclusionResetScope("merchant"), "excluded merchants");
+  assert.equal(describeExclusionResetScope("category"), "excluded categories");
+  assert.equal(describeExclusionResetScope("transaction"), "excluded transactions");
+  assert.equal(describeExclusionResetScope("bogus"), "");
+
+  assert.equal(
+    resetExclusionConfirmMessage("merchant"),
+    "Reset excluded merchants? This brings the affected items back into cash flow.",
+  );
+  assert.equal(resetExclusionSuccessMessage("all"), "Reset cash-flow exclusions.");
+  assert.equal(resetExclusionConfirmMessage("bogus"), "");
+  assert.equal(resetExclusionSuccessMessage("bogus"), "");
 });
 
 test("formatExclusionSummary uses singular and plural wording", () => {

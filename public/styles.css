@@ -1488,7 +1488,11 @@ button:disabled {
 }
 
 .filter-field--actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
   align-content: end;
+  gap: var(--space-2);
 }
 
 .filter-field--actions button {
@@ -1998,6 +2002,28 @@ tr.is-excluded .amount {
   border-radius: 50%;
   background: var(--primary);
   content: "";
+}
+
+.breakdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.breakdown-toolbar .exclusion-summary {
+  margin: 0;
+  margin-right: auto;
+}
+
+.reset-exclusions {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.panel-heading .reset-exclusions {
+  align-self: center;
 }
 
 /* ── Toast ─────────────────────────────────────────────────────────────── */
