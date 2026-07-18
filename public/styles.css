@@ -1482,6 +1482,10 @@ td.amount {
   cursor: wait;
 }
 
+.switch--locked input:disabled {
+  cursor: not-allowed;
+}
+
 .switch__track {
   display: inline-flex;
   align-items: center;
@@ -1547,6 +1551,18 @@ td.amount {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.exclusion-note {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
 }
 
 tr.is-excluded td:not(.cashflow-cell) {

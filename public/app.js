@@ -6,7 +6,11 @@ import {
   sortTransactions,
 } from "./transactionFilters.js";
 import { resolveInsightsRange, buildGenerateLabel } from "./insightsView.js";
-import { countExclusions, formatExclusionSummary } from "./exclusions.js";
+import {
+  countExclusions,
+  formatExclusionSummary,
+  summarizeGroupExclusion,
+} from "./exclusions.js";
 import {
   buildCumulativeSeries,
   buildSavingsRateSeries,
@@ -865,6 +869,13 @@ function renderRankList(container, rows, type) {
   for (const row of rows) {
     const width = Math.max(3, Math.round((row.total / largest) * 100));
     const excluded = Boolean(row.excluded);
+    const groupExclusion = excluded
+      ? { total: 0, excluded: 0 }
+      : summarizeGroupExclusion(dashboard.transactions, { type, name: row.name });
+    const exclusionNote =
+      groupExclusion.excluded > 0
+        ? `<span class="exclusion-note">${groupExclusion.excluded} of ${groupExclusion.total} transaction${groupExclusion.total === 1 ? "" : "s"} excluded</span>`
+        : "";
     const item = document.createElement("div");
     item.className = "rank-item";
     if (excluded) {
@@ -874,6 +885,7 @@ function renderRankList(container, rows, type) {
       <div class="rank-item__label">
         <span>${escapeHtml(row.name)} · ${row.count} transactions</span>
         ${excluded ? excludedChipMarkup() : ""}
+        ${exclusionNote}
       </div>
       <strong>${shekel.format(row.total)}</strong>
       ${exclusionToggleMarkup({
@@ -995,6 +1007,14 @@ function renderTransactions() {
     const amountClass = transaction.isIncome ? "income" : "expense";
     const sign = transaction.isIncome ? "" : "-";
     const excluded = Boolean(transaction.excluded);
+    const controlledByBreakdown =
+      transaction.excludedReason === "category" || transaction.excludedReason === "merchant";
+    const breakdownDisabledReason = controlledByBreakdown
+      ? `Excluded via its ${transaction.excludedReason} — toggle it from the Breakdown tab`
+      : "";
+    const excludedChipLabel = controlledByBreakdown
+      ? `Excluded via ${transaction.excludedReason}`
+      : "Excluded";
     if (excluded) {
       row.classList.add("is-excluded");
     }
@@ -1011,8 +1031,10 @@ function renderTransactions() {
             value: transaction.id,
             excluded,
             label: `Include ${transaction.businessName} on ${transaction.transactionDate} in cash-flow totals`,
+            forcedDisabled: controlledByBreakdown,
+            disabledReason: breakdownDisabledReason,
           })}
-          ${excluded ? excludedChipMarkup() : ""}
+          ${excluded ? excludedChipMarkup(excludedChipLabel) : ""}
         </div>
       </td>
     `;
@@ -1197,27 +1219,31 @@ async function handleExclusionToggle(type, value, input) {
   }
 }
 
-function exclusionToggleMarkup({ type, value, excluded, label }) {
-  const disabled = pendingExclusions.has(`${type}:${value}`) ? " disabled" : "";
+function exclusionToggleMarkup({ type, value, excluded, label, forcedDisabled = false, disabledReason = "" }) {
+  const isDisabled = pendingExclusions.has(`${type}:${value}`) || forcedDisabled;
+  const disabled = isDisabled ? " disabled" : "";
   const checked = excluded ? "" : " checked";
+  const accessibleLabel = forcedDisabled && disabledReason ? disabledReason : label;
+  const title = forcedDisabled && disabledReason ? ` title="${escapeHtml(disabledReason)}"` : "";
+  const switchClass = forcedDisabled ? "switch switch--locked" : "switch";
 
   return `
-    <label class="switch">
+    <label class="${switchClass}"${title}>
       <input
         type="checkbox"
         class="exclusion-toggle"
         role="switch"
         data-exclusion-type="${escapeHtml(type)}"
         data-exclusion-value="${escapeHtml(value)}"
-        aria-label="${escapeHtml(label)}"${checked}${disabled}
+        aria-label="${escapeHtml(accessibleLabel)}"${checked}${disabled}${title}
       />
       <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
     </label>
   `;
 }
 
-function excludedChipMarkup() {
-  return `<span class="excluded-chip">Excluded</span>`;
+function excludedChipMarkup(label = "Excluded") {
+  return `<span class="excluded-chip">${escapeHtml(label)}</span>`;
 }
 
 function showToast(message) {
