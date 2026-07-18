@@ -166,8 +166,9 @@
               <p class="eyebrow">AI insights</p>
               <h2 id="aiInsightsTitle">Areas to review</h2>
               <p class="panel-note">
-                Generate observations on demand with your own local agent. Nothing runs until you
-                ask. Observations are not financial advice and do not guarantee savings.
+                Generate observations on demand with GitHub Copilot CLI or another local agent.
+                Nothing runs until you ask. Observations are not financial advice and do not
+                guarantee savings.
               </p>
             </div>
           </div>
@@ -191,8 +192,21 @@
                 <p class="ai-insights__disclosure-note">
                   It never sends your raw transactions, account numbers, or any credentials.
                 </p>
+                <p id="insightsAgentDisclosure" class="ai-insights__agent-disclosure" hidden></p>
               </div>
             </details>
+
+            <div class="ai-insights__current" aria-live="polite">
+              <p class="ai-insights__current-line">
+                <span id="insightsAgentName">Agent: Not selected</span>
+                <span id="insightsAgentStatus" class="ai-insights__chip ai-insights__chip--attention">
+                  Choose agent
+                </span>
+              </p>
+              <p id="insightsAgentNote" class="ai-insights__agent">
+                Choose GitHub Copilot CLI for a no-configuration path, or add a custom CLI agent.
+              </p>
+            </div>
 
             <label class="ai-insights__consent">
               <input type="checkbox" id="insightsConsent" />
@@ -207,82 +221,115 @@
                 <span class="ai-insights__spinner" aria-hidden="true"></span>
                 <span id="generateInsightsLabel">Generate insights · 3 months back</span>
               </button>
-              <button id="insightsConfigureButton" type="button" class="secondary">Change agent</button>
+              <button
+                id="insightsConfigureButton"
+                type="button"
+                class="secondary"
+                aria-controls="insightsPicker"
+                aria-expanded="false"
+              >
+                Choose agent
+              </button>
             </div>
-
-            <p id="insightsAgentNote" class="ai-insights__agent"></p>
           </div>
 
-          <form id="insightsSetupForm" class="ai-insights__setup" novalidate autocomplete="off" hidden>
-            <p class="ai-insights__setup-lead">
-              Wire up a command-line agent that prints insights to stdout. Most agents receive the
-              prompt on stdin, never as a command argument. Some agents — notably GitHub Copilot CLI
-              (<code>copilot</code>) — receive the prompt as a command argument and run with full
-              tool permissions.
-            </p>
-            <p class="ai-insights__field-hint" role="note">
-              For argument-delivered agents, the prompt includes your financial summary and may be
-              visible to other processes on your computer; the agent can also read files and run
-              commands on your machine. This does not apply to stdin agents.
-            </p>
-            <p class="ai-insights__field-hint">
-              Zero-config Copilot: enter just <code>copilot</code> as the command. Budget Buddy
-              invokes <code>copilot --prompt &lt;your prompt&gt; --allow-all-tools</code> for you.
-            </p>
-
-            <label class="ai-insights__field">
-              <span class="ai-insights__field-label">Command</span>
-              <input
-                id="insightsCommand"
-                type="text"
-                class="ai-insights__input"
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                placeholder="e.g. claude · llm · ollama"
-                aria-describedby="insightsCommandHint"
-              />
-            </label>
-            <p id="insightsCommandHint" class="ai-insights__field-hint">
-              The executable to run (resolved on your PATH, or an absolute path).
-            </p>
-
-            <label class="ai-insights__field">
-              <span class="ai-insights__field-label">Arguments <span class="ai-insights__optional">(optional)</span></span>
-              <input
-                id="insightsArgs"
-                type="text"
-                class="ai-insights__input"
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                placeholder="e.g. -p   ·   run mistral"
-                aria-describedby="insightsArgsHint"
-              />
-            </label>
-            <p id="insightsArgsHint" class="ai-insights__field-hint">
-              Space-separated static arguments (e.g. <code>-p</code> for Claude, or
-              <code>run mistral</code> for Ollama). Use <code>{prompt}</code> only when you want
-              the prompt delivered in argv; <code>copilot</code> needs no arguments.
-            </p>
-
-            <label class="ai-insights__field">
-              <span class="ai-insights__field-label">Display name <span class="ai-insights__optional">(optional)</span></span>
-              <input
-                id="insightsLabel"
-                type="text"
-                class="ai-insights__input"
-                placeholder="e.g. Claude Code"
-              />
-            </label>
-
-            <p id="insightsSetupError" class="ai-insights__setup-error" role="alert" aria-live="assertive" hidden></p>
-
-            <div class="ai-insights__setup-actions">
-              <button id="insightsSetupCancel" type="button" class="secondary" hidden>Cancel</button>
-              <button id="insightsSetupSubmit" type="submit">Save agent</button>
+          <section
+            id="insightsPicker"
+            class="ai-insights__picker"
+            aria-labelledby="insightsPickerTitle"
+            tabindex="-1"
+            hidden
+          >
+            <div class="ai-insights__picker-heading">
+              <div>
+                <p class="eyebrow">Agent picker</p>
+                <h3 id="insightsPickerTitle">Choose how Budget Buddy generates insights</h3>
+                <p class="ai-insights__setup-lead">
+                  Use a built-in supported agent for the fastest path, or add a custom CLI that prints
+                  insights to stdout.
+                </p>
+              </div>
+              <button id="insightsSetupCancel" type="button" class="secondary" hidden>Done</button>
             </div>
-          </form>
+
+            <div class="ai-insights__agent-groups">
+              <section class="ai-insights__agent-group" aria-labelledby="insightsBuiltinsTitle">
+                <div class="ai-insights__group-heading">
+                  <h4 id="insightsBuiltinsTitle">Built-in agents</h4>
+                  <span class="ai-insights__chip ai-insights__chip--ok">Recommended</span>
+                </div>
+                <div id="insightsBuiltinAgents" class="ai-insights__agent-list"></div>
+              </section>
+
+              <section class="ai-insights__agent-group" aria-labelledby="insightsCustomTitle">
+                <div class="ai-insights__group-heading">
+                  <h4 id="insightsCustomTitle">Custom agents</h4>
+                </div>
+                <div id="insightsCustomAgents" class="ai-insights__agent-list"></div>
+              </section>
+            </div>
+
+            <form id="insightsSetupForm" class="ai-insights__setup" novalidate autocomplete="off">
+              <div>
+                <h4>Add a custom agent</h4>
+                <p class="ai-insights__setup-lead">
+                  Most custom agents receive the prompt on stdin. Use <code>{prompt}</code> in
+                  arguments only when the agent requires the prompt in argv.
+                </p>
+              </div>
+
+              <label class="ai-insights__field">
+                <span class="ai-insights__field-label">Command</span>
+                <input
+                  id="insightsCommand"
+                  type="text"
+                  class="ai-insights__input"
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="e.g. claude · llm · ollama"
+                  aria-describedby="insightsCommandHint insightsSetupError"
+                />
+              </label>
+              <p id="insightsCommandHint" class="ai-insights__field-hint">
+                The executable to run (resolved on your PATH, or an absolute path).
+              </p>
+
+              <label class="ai-insights__field">
+                <span class="ai-insights__field-label">Arguments <span class="ai-insights__optional">(optional)</span></span>
+                <input
+                  id="insightsArgs"
+                  type="text"
+                  class="ai-insights__input"
+                  autocapitalize="off"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="e.g. -p   ·   run mistral"
+                  aria-describedby="insightsArgsHint"
+                />
+              </label>
+              <p id="insightsArgsHint" class="ai-insights__field-hint">
+                Space-separated static arguments. Add <code>{prompt}</code> only to deliver the
+                financial summary as a command argument instead of stdin.
+              </p>
+
+              <label class="ai-insights__field">
+                <span class="ai-insights__field-label">Display name <span class="ai-insights__optional">(optional)</span></span>
+                <input
+                  id="insightsLabel"
+                  type="text"
+                  class="ai-insights__input"
+                  placeholder="e.g. Local LLM"
+                />
+              </label>
+
+              <p id="insightsSetupError" class="ai-insights__setup-error" role="alert" aria-live="assertive" hidden></p>
+
+              <div class="ai-insights__setup-actions">
+                <button id="insightsSetupSubmit" type="submit">Add custom agent</button>
+              </div>
+            </form>
+          </section>
 
           <div id="insights" class="insights" hidden></div>
         </section>

@@ -62,11 +62,13 @@ const pendingExclusions = new Set();
 let toastTimer = null;
 
 // AI insights panel state (independent of the deterministic dashboard render).
+let insightsConfig = emptyInsightsConfig();
 let insightsConfigured = false;
-let insightsAgentLabel = null;
 let insightsSetupOpen = false;
 let insightsGenerating = false;
+let insightsConfigSubmitting = false;
 const INSIGHTS_CONSENT_KEY = "budget-buddy.insights.consent";
+const COPILOT_INSTALL_HINT = "Install it with: npm install -g @github/copilot";
 
 const rangePresetLabels = {
   "1d": "1 day back",
@@ -92,11 +94,17 @@ const elements = {
   insights: document.querySelector("#insights"),
   insightsStatus: document.querySelector("#insightsStatus"),
   insightsControls: document.querySelector("#insightsControls"),
+  insightsAgentDisclosure: document.querySelector("#insightsAgentDisclosure"),
+  insightsAgentName: document.querySelector("#insightsAgentName"),
+  insightsAgentStatus: document.querySelector("#insightsAgentStatus"),
   insightsConsent: document.querySelector("#insightsConsent"),
   generateInsightsButton: document.querySelector("#generateInsightsButton"),
   generateInsightsLabel: document.querySelector("#generateInsightsLabel"),
   insightsConfigureButton: document.querySelector("#insightsConfigureButton"),
   insightsAgentNote: document.querySelector("#insightsAgentNote"),
+  insightsPicker: document.querySelector("#insightsPicker"),
+  insightsBuiltinAgents: document.querySelector("#insightsBuiltinAgents"),
+  insightsCustomAgents: document.querySelector("#insightsCustomAgents"),
   insightsSetupForm: document.querySelector("#insightsSetupForm"),
   insightsCommand: document.querySelector("#insightsCommand"),
   insightsArgs: document.querySelector("#insightsArgs"),
@@ -183,7 +191,8 @@ for (const exclusionContainer of [elements.transactions, elements.categories, el
 
 elements.insightsConsent.addEventListener("change", onInsightsConsentChange);
 elements.generateInsightsButton.addEventListener("click", handleGenerateInsights);
-elements.insightsConfigureButton.addEventListener("click", openInsightsSetup);
+elements.insightsConfigureButton.addEventListener("click", toggleInsightsSetup);
+elements.insightsPicker.addEventListener("click", handleInsightsPickerClick);
 elements.insightsSetupCancel.addEventListener("click", closeInsightsSetup);
 elements.insightsSetupForm.addEventListener("submit", handleInsightsConfigSubmit);
 
@@ -487,22 +496,77 @@ function renderAnalysisContext() {
 async function initInsights() {
   applyStoredConsent();
   updateInsightsRangeLabel();
-  updateInsightsAgentNote();
 
   try {
-    const config = await fetchJson("/api/insights/config");
-    insightsConfigured = Boolean(config.configured);
-    insightsAgentLabel = config.label || null;
+    applyInsightsConfigSnapshot(await fetchJson("/api/insights/config"));
   } catch {
-    insightsConfigured = false;
-    insightsAgentLabel = null;
+    applyInsightsConfigSnapshot(emptyInsightsConfig());
   }
 
-  insightsSetupOpen = false;
+  insightsSetupOpen = !insightsConfigured;
   hideInsightsResults();
   setInsightsStatus("", "");
   renderInsightsPanel();
-  updateInsightsAgentNote();
+}
+
+function emptyInsightsConfig() {
+  return {
+    configured: false,
+    selected: null,
+    builtins: [],
+    customAgents: [],
+  };
+}
+
+function applyInsightsConfigSnapshot(config) {
+  insightsConfig = normalizeInsightsConfigSnapshot(config);
+  insightsConfigured = Boolean(insightsConfig.configured);
+}
+
+function normalizeInsightsConfigSnapshot(config) {
+  const selected = normalizePublicAgent(config?.selected);
+  return {
+    configured: Boolean(config?.configured && selected?.available),
+    selected,
+    builtins: normalizeAgentList(config?.builtins, normalizePublicAgent),
+    customAgents: normalizeAgentList(config?.customAgents, normalizeCustomAgent),
+  };
+}
+
+function normalizeAgentList(value, normalize) {
+  return Array.isArray(value) ? value.map(normalize).filter(Boolean) : [];
+}
+
+function normalizePublicAgent(agent) {
+  if (!agent || typeof agent !== "object" || typeof agent.id !== "string" || agent.id.trim() === "") {
+    return null;
+  }
+  const id = agent.id.trim();
+  return {
+    id,
+    label: typeof agent.label === "string" && agent.label.trim() !== "" ? agent.label.trim() : id,
+    builtin: Boolean(agent.builtin),
+    argvPrompt: Boolean(agent.argvPrompt),
+    fullPermissions: Boolean(agent.fullPermissions),
+    available: Boolean(agent.available),
+  };
+}
+
+function normalizeCustomAgent(agent) {
+  if (!agent || typeof agent !== "object" || typeof agent.id !== "string" || agent.id.trim() === "") {
+    return null;
+  }
+  const command = typeof agent.command === "string" ? agent.command.trim() : "";
+  const id = agent.id.trim();
+  return {
+    id,
+    label:
+      typeof agent.label === "string" && agent.label.trim() !== ""
+        ? agent.label.trim()
+        : command || id,
+    command,
+    args: Array.isArray(agent.args) ? agent.args.filter((arg) => typeof arg === "string") : [],
+  };
 }
 
 function getInsightsSelection() {
@@ -525,21 +589,181 @@ function updateInsightsRangeLabel() {
   elements.generateInsightsLabel.textContent = buildGenerateLabel(currentInsightsRange());
 }
 
-function updateInsightsAgentNote() {
-  const agent = insightsConfigured && insightsAgentLabel ? insightsAgentLabel : "your configured agent";
-  elements.insightsAgentNote.textContent = insightsConfigured
-    ? `Sends an aggregate summary of the selected range to ${agent}, which may be an external service.`
-    : "No agent is set up yet. Add one below to start generating insights.";
+function selectedInsightsAgent() {
+  return insightsConfig.selected;
+}
+
+function selectedInsightsAgentLabel() {
+  return selectedInsightsAgent()?.label || "Selected agent";
 }
 
 function renderInsightsPanel() {
-  const showSetup = !insightsConfigured || insightsSetupOpen;
-  elements.insightsControls.hidden = showSetup;
-  elements.insightsSetupForm.hidden = !showSetup;
+  elements.insightsControls.hidden = false;
+  elements.insightsPicker.hidden = !insightsSetupOpen;
+  elements.insightsConfigureButton.setAttribute("aria-expanded", String(insightsSetupOpen));
+  elements.insightsConfigureButton.disabled =
+    insightsConfigSubmitting || (!insightsConfigured && insightsSetupOpen);
+  elements.insightsConfigureButton.textContent = insightsSetupOpen
+    ? insightsConfigured
+      ? "Hide picker"
+      : "Choose agent"
+    : insightsConfigured
+      ? "Change agent"
+      : "Choose agent";
   elements.insightsSetupCancel.hidden = !insightsConfigured;
-  elements.insightsConfigureButton.textContent = insightsAgentLabel
-    ? `Change agent · ${insightsAgentLabel}`
-    : "Change agent";
+
+  updateInsightsAgentNote();
+  renderInsightsAgentLists();
+  updateInsightsSetupSubmit();
+  syncGenerateAvailability();
+}
+
+function updateInsightsAgentNote() {
+  const selected = selectedInsightsAgent();
+
+  if (!selected) {
+    setInsightsAgentStatus("Agent: Not selected", "Choose agent", "attention");
+    elements.insightsAgentNote.textContent =
+      "Choose GitHub Copilot CLI for a no-configuration path, or add a custom CLI agent.";
+    updateInsightsAgentDisclosure();
+    return;
+  }
+
+  if (!selected.available) {
+    setInsightsAgentStatus(`Agent: ${selected.label}`, "Not installed", "error");
+    elements.insightsAgentNote.textContent = `${selected.label} is selected but unavailable. ${installHintForAgent(selected)}`;
+    updateInsightsAgentDisclosure();
+    return;
+  }
+
+  setInsightsAgentStatus(`Agent: ${selected.label}`, "Ready", "ok");
+  elements.insightsAgentNote.textContent = selected.builtin
+    ? `${selected.label} is ready. No Budget Buddy configuration required.`
+    : `Sends an aggregate summary of the selected range to ${selected.label}, which may be an external service.`;
+  updateInsightsAgentDisclosure();
+}
+
+function setInsightsAgentStatus(label, status, tone) {
+  elements.insightsAgentName.textContent = label;
+  elements.insightsAgentStatus.textContent = status;
+  elements.insightsAgentStatus.className = `ai-insights__chip ai-insights__chip--${tone}`;
+}
+
+function updateInsightsAgentDisclosure() {
+  const selected = selectedInsightsAgent();
+  const warnings = [];
+
+  if (selected?.argvPrompt) {
+    warnings.push(
+      "This selected agent receives the prompt as a command argument, so the financial summary may be visible to other local processes while it runs.",
+    );
+  }
+  if (selected?.fullPermissions) {
+    warnings.push("It also runs with full tool permissions and can read files or run commands on this machine.");
+  }
+
+  elements.insightsAgentDisclosure.textContent = warnings.join(" ");
+  elements.insightsAgentDisclosure.hidden = warnings.length === 0;
+}
+
+function renderInsightsAgentLists() {
+  elements.insightsBuiltinAgents.innerHTML =
+    insightsConfig.builtins.length > 0
+      ? insightsConfig.builtins.map(builtInAgentMarkup).join("")
+      : `<p class="ai-insights__empty">No built-in agents were reported by the server.</p>`;
+
+  elements.insightsCustomAgents.innerHTML =
+    insightsConfig.customAgents.length > 0
+      ? insightsConfig.customAgents.map(customAgentMarkup).join("")
+      : `<p class="ai-insights__empty">No custom agents yet. Add one below if you use another local CLI.</p>`;
+}
+
+function builtInAgentMarkup(agent) {
+  const selected = isSelectedInsightsAgent(agent.id);
+  const available = Boolean(agent.available);
+  const buttonLabel = selected && available ? "Selected" : available ? "Use" : "Not installed";
+  const disabled = selected || !available || insightsConfigSubmitting;
+  const recommended = agent.id === "copilot" ? "Recommended · no setup" : "Built-in";
+  const note = available
+    ? "Works out of the box once the local CLI is installed."
+    : `Not installed. ${installHintForAgent(agent)}`;
+
+  return `
+    <article class="ai-insights__agent-card${selected ? " is-selected" : ""}">
+      <div class="ai-insights__agent-card-head">
+        <div>
+          <h5>${escapeHtml(agent.label)}</h5>
+          <div class="ai-insights__badges">
+            <span class="ai-insights__chip ai-insights__chip--ok">${escapeHtml(recommended)}</span>
+            ${agent.argvPrompt ? `<span class="ai-insights__chip">argv prompt</span>` : ""}
+            ${agent.fullPermissions ? `<span class="ai-insights__chip">full tools</span>` : ""}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="secondary"
+          data-insights-action="select"
+          data-agent-id="${escapeHtml(agent.id)}"
+          ${disabled ? "disabled" : ""}
+        >${buttonLabel}</button>
+      </div>
+      <p>${escapeHtml(note)}</p>
+    </article>
+  `;
+}
+
+function customAgentMarkup(agent) {
+  const selected = isSelectedInsightsAgent(agent.id);
+  const command = formatAgentCommand(agent);
+  const usesArgPrompt = hasPromptPlaceholder(agent.args);
+
+  return `
+    <article class="ai-insights__agent-card${selected ? " is-selected" : ""}">
+      <div class="ai-insights__agent-card-head">
+        <div>
+          <h5>${escapeHtml(agent.label)}</h5>
+          <code>${escapeHtml(command)}</code>
+        </div>
+        <div class="ai-insights__agent-card-actions">
+          <button
+            type="button"
+            class="secondary"
+            data-insights-action="select"
+            data-agent-id="${escapeHtml(agent.id)}"
+            ${selected || insightsConfigSubmitting ? "disabled" : ""}
+          >${selected ? "Selected" : "Use"}</button>
+          <button
+            type="button"
+            class="danger"
+            data-insights-action="remove"
+            data-agent-id="${escapeHtml(agent.id)}"
+            ${insightsConfigSubmitting ? "disabled" : ""}
+          >Remove</button>
+        </div>
+      </div>
+      <p>${usesArgPrompt ? "Prompt is delivered in argv through {prompt}." : "Prompt is delivered on stdin."}</p>
+    </article>
+  `;
+}
+
+function isSelectedInsightsAgent(id) {
+  return selectedInsightsAgent()?.id === id;
+}
+
+function formatAgentCommand(agent) {
+  return [agent.command, ...(agent.args || [])].filter(Boolean).join(" ");
+}
+
+function hasPromptPlaceholder(args) {
+  return Array.isArray(args) && args.includes("{prompt}");
+}
+
+function installHintForAgent(agent) {
+  const label = String(agent?.label || "").toLowerCase();
+  if (agent?.id === "copilot" || label.includes("copilot")) {
+    return COPILOT_INSTALL_HINT;
+  }
+  return "Check that its command is installed and available on PATH.";
 }
 
 function onInsightsConsentChange() {
@@ -552,7 +776,8 @@ function insightsConsentAccepted() {
 }
 
 function syncGenerateAvailability() {
-  elements.generateInsightsButton.disabled = insightsGenerating || !insightsConsentAccepted();
+  elements.generateInsightsButton.disabled =
+    insightsGenerating || !insightsConfigured || !insightsConsentAccepted();
 }
 
 function setInsightsGenerating(generating) {
@@ -571,7 +796,15 @@ function setInsightsStatus(message, tone) {
 }
 
 async function handleGenerateInsights() {
-  if (insightsGenerating || !insightsConfigured) {
+  if (insightsGenerating) {
+    return;
+  }
+
+  if (!insightsConfigured) {
+    insightsSetupOpen = true;
+    renderInsightsPanel();
+    setInsightsStatus("Choose an installed agent before generating insights.", "error");
+    focusInsightsPicker();
     return;
   }
 
@@ -641,9 +874,8 @@ function applyInsightsResult(body, resolved) {
     return;
   }
 
-  if (body && body.agent && body.agent.label) {
-    insightsAgentLabel = body.agent.label;
-    updateInsightsAgentNote();
+  if (body && body.agent) {
+    updateSelectedAgentFromGenerate(body.agent);
     renderInsightsPanel();
   }
 
@@ -652,13 +884,22 @@ function applyInsightsResult(body, resolved) {
       renderInsightsSuccess(body, resolved);
       break;
     case "not_configured":
+      insightsConfig = { ...insightsConfig, configured: false, selected: null };
       insightsConfigured = false;
-      insightsSetupOpen = false;
-      insightsAgentLabel = null;
+      insightsSetupOpen = true;
       hideInsightsResults();
-      updateInsightsAgentNote();
       renderInsightsPanel();
-      setInsightsStatus("Set up an agent below to generate insights.", "");
+      setInsightsStatus("Choose an agent below to generate insights.", "");
+      focusInsightsPicker();
+      break;
+    case "agent_unavailable":
+      insightsConfigured = false;
+      insightsConfig = { ...insightsConfig, configured: false };
+      insightsSetupOpen = true;
+      hideInsightsResults();
+      renderInsightsPanel();
+      setInsightsStatus(body.message || "The selected insights agent is not available.", "error");
+      focusInsightsPicker();
       break;
     case "agent_error":
       setInsightsStatus(`${body.message || "The agent couldn't complete the request."} You can retry.`, "error");
@@ -681,6 +922,19 @@ function applyInsightsResult(body, resolved) {
     default:
       setInsightsStatus((body && body.message) || "Could not generate insights right now.", "error");
   }
+}
+
+function updateSelectedAgentFromGenerate(agent) {
+  const selected = normalizePublicAgent(agent);
+  if (!selected) {
+    return;
+  }
+  insightsConfig = {
+    ...insightsConfig,
+    configured: Boolean(selected.available),
+    selected,
+  };
+  insightsConfigured = Boolean(selected.available);
 }
 
 function renderInsightsSuccess(body, resolved) {
@@ -761,11 +1015,21 @@ function hideInsightsResults() {
   elements.insights.hidden = true;
 }
 
-function openInsightsSetup() {
+function toggleInsightsSetup() {
+  if (insightsSetupOpen && insightsConfigured) {
+    closeInsightsSetup();
+    return;
+  }
+  openInsightsSetup();
+}
+
+function openInsightsSetup({ focus = true } = {}) {
   insightsSetupOpen = true;
   clearInsightsSetupError();
   renderInsightsPanel();
-  elements.insightsCommand.focus();
+  if (focus) {
+    focusInsightsPicker();
+  }
 }
 
 function closeInsightsSetup() {
@@ -775,6 +1039,85 @@ function closeInsightsSetup() {
   insightsSetupOpen = false;
   clearInsightsSetupError();
   renderInsightsPanel();
+  focusWhenVisible(elements.insightsConfigureButton);
+}
+
+function focusInsightsPicker() {
+  const firstSelectable = elements.insightsPicker.querySelector(
+    "[data-insights-action='select']:not(:disabled)",
+  );
+  focusWhenVisible(firstSelectable || elements.insightsCommand || elements.insightsPicker);
+}
+
+async function handleInsightsPickerClick(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  const button = target?.closest("[data-insights-action]");
+  if (!button || !elements.insightsPicker.contains(button) || insightsConfigSubmitting) {
+    return;
+  }
+
+  const id = button.dataset.agentId;
+  if (!id) {
+    return;
+  }
+
+  if (button.dataset.insightsAction === "select") {
+    await selectInsightsAgent(id);
+  } else if (button.dataset.insightsAction === "remove") {
+    await removeInsightsAgent(id);
+  }
+}
+
+async function selectInsightsAgent(id) {
+  clearInsightsSetupError();
+  setInsightsConfigSubmitting(true);
+
+  try {
+    applyInsightsConfigSnapshot(
+      await postInsightsConfigAction({ action: "select", agent: id }),
+    );
+    hideInsightsResults();
+    insightsSetupOpen = !insightsConfigured;
+    renderInsightsPanel();
+
+    if (insightsConfigured) {
+      setInsightsStatus(`Agent “${selectedInsightsAgentLabel()}” is ready. Generate insights whenever you like.`, "ok");
+      focusWhenVisible(insightsConsentAccepted() ? elements.generateInsightsButton : elements.insightsConsent);
+    } else {
+      setInsightsStatus(`${selectedInsightsAgentLabel()} is not available. ${installHintForAgent(selectedInsightsAgent())}`, "error");
+      focusInsightsPicker();
+    }
+  } catch (error) {
+    showInsightsSetupError(error.message || "Could not select that agent. Try again.");
+  } finally {
+    setInsightsConfigSubmitting(false);
+  }
+}
+
+async function removeInsightsAgent(id) {
+  clearInsightsSetupError();
+  const wasSelected = isSelectedInsightsAgent(id);
+  setInsightsConfigSubmitting(true);
+
+  try {
+    applyInsightsConfigSnapshot(await postInsightsConfigAction({ action: "remove", id }));
+    hideInsightsResults();
+    insightsSetupOpen = !insightsConfigured || insightsSetupOpen;
+    renderInsightsPanel();
+    setInsightsStatus(
+      wasSelected
+        ? "Removed the selected agent. Choose another agent before generating insights."
+        : "Custom agent removed.",
+      wasSelected ? "" : "ok",
+    );
+    if (wasSelected) {
+      focusInsightsPicker();
+    }
+  } catch (error) {
+    showInsightsSetupError(error.message || "Could not remove that agent. Try again.");
+  } finally {
+    setInsightsConfigSubmitting(false);
+  }
 }
 
 async function handleInsightsConfigSubmit(event) {
@@ -791,53 +1134,66 @@ async function handleInsightsConfigSubmit(event) {
     ? elements.insightsArgs.value.trim().split(/\s+/).filter(Boolean)
     : [];
   const label = elements.insightsLabel.value.trim();
-  const payload = { command, args };
+  const payload = { action: "add", command, args };
   if (label) {
     payload.label = label;
   }
 
   clearInsightsSetupError();
-  setInsightsSetupSubmitting(true);
+  setInsightsConfigSubmitting(true);
 
   try {
-    const result = await fetchJson("/api/insights/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    insightsConfigured = true;
-    insightsAgentLabel = (result && result.label) || label || command;
-    insightsSetupOpen = false;
+    applyInsightsConfigSnapshot(await postInsightsConfigAction(payload));
+    insightsSetupOpen = !insightsConfigured;
     elements.insightsSetupForm.reset();
     hideInsightsResults();
-    updateInsightsAgentNote();
     renderInsightsPanel();
-    updateInsightsRangeLabel();
-    setInsightsStatus(`Agent “${insightsAgentLabel}” is ready. Generate insights whenever you like.`, "ok");
+
+    if (insightsConfigured) {
+      setInsightsStatus(`Agent “${selectedInsightsAgentLabel()}” is ready. Generate insights whenever you like.`, "ok");
+      focusWhenVisible(insightsConsentAccepted() ? elements.generateInsightsButton : elements.insightsConsent);
+    } else {
+      setInsightsStatus(`${selectedInsightsAgentLabel()} was added but is not available. ${installHintForAgent(selectedInsightsAgent())}`, "error");
+      focusInsightsPicker();
+    }
   } catch (error) {
-    showInsightsSetupError(error.message || "Could not save the agent. Check the command and try again.");
+    showInsightsSetupError(error.message || "Could not add the agent. Check the command and try again.");
   } finally {
-    setInsightsSetupSubmitting(false);
+    setInsightsConfigSubmitting(false);
   }
 }
 
-function setInsightsSetupSubmitting(submitting) {
+async function postInsightsConfigAction(payload) {
+  return fetchJson("/api/insights/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+function setInsightsConfigSubmitting(submitting) {
+  insightsConfigSubmitting = submitting;
+  renderInsightsPanel();
+}
+
+function updateInsightsSetupSubmit() {
   const submit = elements.insightsSetupForm.querySelector("#insightsSetupSubmit");
   if (submit) {
-    submit.disabled = submitting;
-    submit.textContent = submitting ? "Saving…" : "Save agent";
+    submit.disabled = insightsConfigSubmitting;
+    submit.textContent = insightsConfigSubmitting ? "Working…" : "Add custom agent";
   }
 }
 
 function showInsightsSetupError(message) {
   elements.insightsSetupError.textContent = message;
   elements.insightsSetupError.hidden = false;
+  elements.insightsCommand.setAttribute("aria-invalid", "true");
 }
 
 function clearInsightsSetupError() {
   elements.insightsSetupError.textContent = "";
   elements.insightsSetupError.hidden = true;
+  elements.insightsCommand.removeAttribute("aria-invalid");
 }
 
 function applyStoredConsent() {
