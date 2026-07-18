@@ -99,10 +99,47 @@ const server = http.createServer(async (request, response) => {
 });
 
 export async function startServer() {
-  server.listen(port, loopbackHost, () => {
-    liveReload?.start();
-    console.log(`Budget Buddy is running at http://${loopbackHost}:${port}`);
-    void bootstrapSync();
+  return new Promise((resolve, reject) => {
+    const cleanupStartupListeners = () => {
+      server.off("error", handleListenError);
+      server.off("listening", handleListening);
+    };
+    const handleListenError = (error) => {
+      cleanupStartupListeners();
+      reject(formatListenError(error));
+    };
+    const handleListening = () => {
+      cleanupStartupListeners();
+      liveReload?.start();
+      console.log(`Budget Buddy is running at http://${loopbackHost}:${port}`);
+      void bootstrapSync();
+      resolve();
+    };
+
+    server.once("error", handleListenError);
+    server.once("listening", handleListening);
+
+    try {
+      server.listen(port, loopbackHost);
+    } catch (error) {
+      handleListenError(error);
+    }
+  });
+}
+
+function formatListenError(error) {
+  if (error?.code === "EADDRINUSE") {
+    const examplePort = port === 3334 ? 3335 : 3334;
+    return new Error(
+      `Port ${port} is already in use. Another Budget Buddy instance may already be running. Stop it, or set PORT to a free port (for example: PORT=${examplePort}) and try again.`,
+      { cause: error },
+    );
+  }
+
+  const code = typeof error?.code === "string" ? `${error.code}: ` : "";
+  const message = error?.message || "Unknown listen error.";
+  return new Error(`Could not start Budget Buddy on port ${port}. ${code}${message}`, {
+    cause: error,
   });
 }
 
@@ -758,5 +795,8 @@ function contentType(filePath) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  void startServer();
+  startServer().catch((error) => {
+    console.error(`Budget Buddy could not start: ${error.message}`);
+    process.exitCode = 1;
+  });
 }
