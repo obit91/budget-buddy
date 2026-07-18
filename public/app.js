@@ -5,7 +5,13 @@ import {
   getTransactionCategories,
   sortTransactions,
 } from "./transactionFilters.js";
-import { resolveInsightsRange, buildGenerateLabel, usesArgvPromptDelivery } from "./insightsView.js";
+import {
+  resolveInsightsRange,
+  buildGenerateLabel,
+  usesArgvPromptDelivery,
+  normalizeInsightModelOptions,
+  resolveInsightModelSelection,
+} from "./insightsView.js";
 import {
   countExclusions,
   formatExclusionSummary,
@@ -68,7 +74,9 @@ let insightsSetupOpen = false;
 let insightsGenerating = false;
 let insightsConfigSubmitting = false;
 const INSIGHTS_CONSENT_KEY = "budget-buddy.insights.consent";
+const INSIGHTS_MODEL_KEY = "budget-buddy.insights.model";
 const COPILOT_INSTALL_HINT = "Install it with: npm install -g @github/copilot";
+let insightsModelChoices = readStoredInsightsModelChoices();
 
 const rangePresetLabels = {
   "1d": "1 day back",
@@ -97,6 +105,8 @@ const elements = {
   insightsAgentDisclosure: document.querySelector("#insightsAgentDisclosure"),
   insightsAgentName: document.querySelector("#insightsAgentName"),
   insightsAgentStatus: document.querySelector("#insightsAgentStatus"),
+  insightsModelControl: document.querySelector("#insightsModelControl"),
+  insightsModelSelect: document.querySelector("#insightsModelSelect"),
   insightsConsent: document.querySelector("#insightsConsent"),
   generateInsightsButton: document.querySelector("#generateInsightsButton"),
   generateInsightsLabel: document.querySelector("#generateInsightsLabel"),
@@ -190,6 +200,7 @@ for (const exclusionContainer of [elements.transactions, elements.categories, el
 }
 
 elements.insightsConsent.addEventListener("change", onInsightsConsentChange);
+elements.insightsModelSelect.addEventListener("change", onInsightsModelChange);
 elements.generateInsightsButton.addEventListener("click", handleGenerateInsights);
 elements.insightsConfigureButton.addEventListener("click", toggleInsightsSetup);
 elements.insightsPicker.addEventListener("click", handleInsightsPickerClick);
@@ -542,7 +553,7 @@ function normalizePublicAgent(agent) {
     return null;
   }
   const id = agent.id.trim();
-  return {
+  const normalized = {
     id,
     label: typeof agent.label === "string" && agent.label.trim() !== "" ? agent.label.trim() : id,
     builtin: Boolean(agent.builtin),
@@ -550,6 +561,16 @@ function normalizePublicAgent(agent) {
     fullPermissions: Boolean(agent.fullPermissions),
     available: Boolean(agent.available),
   };
+  const supportsModelSelection = normalized.builtin || id === "copilot";
+  const models = supportsModelSelection ? normalizeInsightModelOptions(agent.models) : [];
+  if (models.length > 0) {
+    normalized.models = models;
+    normalized.defaultModel =
+      typeof agent.defaultModel === "string" && agent.defaultModel.trim() !== ""
+        ? agent.defaultModel.trim()
+        : null;
+  }
+  return normalized;
 }
 
 function normalizeCustomAgent(agent) {
@@ -613,6 +634,7 @@ function renderInsightsPanel() {
   elements.insightsSetupCancel.hidden = !insightsConfigured;
 
   updateInsightsAgentNote();
+  renderInsightsModelSelector();
   renderInsightsAgentLists();
   updateInsightsSetupSubmit();
   syncGenerateAvailability();
@@ -641,6 +663,32 @@ function updateInsightsAgentNote() {
     ? `${selected.label} is ready. No Budget Buddy configuration required.`
     : `Sends an aggregate summary of the selected range to ${selected.label}, which may be an external service.`;
   updateInsightsAgentDisclosure();
+}
+
+function renderInsightsModelSelector() {
+  const selected = selectedInsightsAgent();
+  const models = selected?.available ? normalizeInsightModelOptions(selected.models) : [];
+
+  if (!selected || models.length === 0) {
+    elements.insightsModelControl.hidden = true;
+    elements.insightsModelSelect.innerHTML = "";
+    return;
+  }
+
+  const resolvedModel = resolveInsightModelSelection(
+    { ...selected, models },
+    readStoredInsightsModelChoice(selected.id),
+  );
+
+  elements.insightsModelSelect.innerHTML = "";
+  for (const model of models) {
+    const option = document.createElement("option");
+    option.value = model.id;
+    option.textContent = model.label;
+    elements.insightsModelSelect.append(option);
+  }
+  elements.insightsModelSelect.value = resolvedModel;
+  elements.insightsModelControl.hidden = false;
 }
 
 function setInsightsAgentStatus(label, status, tone) {
@@ -767,8 +815,27 @@ function onInsightsConsentChange() {
   syncGenerateAvailability();
 }
 
+function onInsightsModelChange() {
+  const selected = selectedInsightsAgent();
+  if (!selected?.id) {
+    return;
+  }
+  storeInsightsModelChoice(selected.id, elements.insightsModelSelect.value);
+}
+
 function insightsConsentAccepted() {
   return elements.insightsConsent.checked;
+}
+
+function selectedInsightsModelId() {
+  const selected = selectedInsightsAgent();
+  if (!selected?.available) {
+    return "";
+  }
+  return resolveInsightModelSelection(
+    selected,
+    elements.insightsModelSelect.value || readStoredInsightsModelChoice(selected.id),
+  );
 }
 
 function syncGenerateAvailability() {
@@ -823,7 +890,7 @@ async function handleGenerateInsights() {
   setInsightsStatus(`Generating insights for ${resolved.label}…`, "loading");
 
   try {
-    const { body } = await requestInsights({
+    const payload = {
       range: {
         mode: resolved.mode,
         preset: resolved.preset,
@@ -833,7 +900,12 @@ async function handleGenerateInsights() {
         label: resolved.label,
       },
       consent: true,
-    });
+    };
+    const model = selectedInsightsModelId();
+    if (model) {
+      payload.model = model;
+    }
+    const { body } = await requestInsights(payload);
     applyInsightsResult(body, resolved);
   } catch (error) {
     setInsightsStatus(error.message || "Could not reach the insights service. Try again.", "error");
@@ -1216,6 +1288,48 @@ function storeConsent(accepted) {
   } catch {
     // localStorage may be unavailable (private mode); consent still holds for
     // this session via the checkbox state, so we silently continue.
+  }
+}
+
+function readStoredInsightsModelChoices() {
+  try {
+    const raw = window.localStorage.getItem(INSIGHTS_MODEL_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        ([agentId, modelId]) =>
+          typeof agentId === "string" &&
+          agentId.trim() !== "" &&
+          typeof modelId === "string" &&
+          modelId.trim() !== "",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function readStoredInsightsModelChoice(agentId) {
+  const id = typeof agentId === "string" ? agentId.trim() : "";
+  return id ? insightsModelChoices[id] || null : null;
+}
+
+function storeInsightsModelChoice(agentId, modelId) {
+  const id = typeof agentId === "string" ? agentId.trim() : "";
+  const value = typeof modelId === "string" ? modelId.trim() : "";
+  if (!id || !value) {
+    return;
+  }
+
+  insightsModelChoices = { ...insightsModelChoices, [id]: value };
+  try {
+    window.localStorage.setItem(INSIGHTS_MODEL_KEY, JSON.stringify(insightsModelChoices));
+  } catch {
+    // Keep the selected model in memory for this session if localStorage is
+    // unavailable; persistence is best-effort like consent.
   }
 }
 

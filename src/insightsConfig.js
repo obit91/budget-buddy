@@ -579,25 +579,25 @@ function resolveCustomAgent(agent, deps) {
 }
 
 function toPublicBuiltInAgent(agent) {
-  return {
+  return withPublicModelOptions({
     id: agent.id,
     label: agent.label,
     builtin: true,
     argvPrompt: agent.argvPrompt,
     fullPermissions: agent.fullPermissions,
     available: Boolean(agent.available),
-  };
+  }, agent);
 }
 
 function toPublicSelectedAgent(agent) {
-  return {
+  return withPublicModelOptions({
     id: agent.id,
     label: agent.label,
     builtin: Boolean(agent.builtin),
     argvPrompt: Boolean(agent.argvPrompt),
     fullPermissions: Boolean(agent.fullPermissions),
     available: Boolean(agent.available),
-  };
+  }, agent);
 }
 
 function toPublicCustomAgent(agent) {
@@ -606,6 +606,18 @@ function toPublicCustomAgent(agent) {
     label: agent.label,
     command: agent.command,
     args: [...agent.args],
+  };
+}
+
+function withPublicModelOptions(publicAgent, sourceAgent) {
+  if (!Array.isArray(sourceAgent?.models) || sourceAgent.models.length === 0) {
+    return publicAgent;
+  }
+
+  return {
+    ...publicAgent,
+    models: sourceAgent.models.map((model) => ({ id: model.id, label: model.label })),
+    defaultModel: sourceAgent.defaultModel || sourceAgent.models[0]?.id || null,
   };
 }
 

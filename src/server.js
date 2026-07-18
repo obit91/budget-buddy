@@ -31,6 +31,11 @@ import { resolveInsightsRange } from "./insightsRange.js";
 import { buildInsightsContext } from "./insightsContext.js";
 import { runInsightsAgent } from "./insightsAgent.js";
 import { buildInsightsPrompt, parseInsightsResponse } from "./insightsPrompt.js";
+import {
+  COPILOT_ANALYST_AGENT,
+  COPILOT_DEFAULT_MODEL,
+  COPILOT_MODEL_OPTIONS,
+} from "./insightsBuiltins.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
@@ -471,7 +476,8 @@ export async function handleInsightsGenerate(body, deps = {}) {
     const [cache, exclusions] = await Promise.all([loadCache(), loadExclusions()]);
     const context = buildContext(cache, exclusions, range);
     const prompt = buildPrompt(context);
-    const result = await runAgent(agent, prompt);
+    const runnableAgent = withInsightsGenerationArgs(agent, body?.model);
+    const result = await runAgent(runnableAgent, prompt);
     const generatedAt = now();
     const envelopeRange = { start: range.start, end: range.end, label: range.label };
 
@@ -507,14 +513,64 @@ export async function handleInsightsGenerate(body, deps = {}) {
   }
 }
 
+function withInsightsGenerationArgs(agent, requestedModel) {
+  if (!isBuiltInCopilotAgent(agent)) {
+    return agent;
+  }
+
+  const args = [...(Array.isArray(agent.args) ? agent.args : []), "--agent", COPILOT_ANALYST_AGENT];
+  const model = resolveCopilotModel(agent, requestedModel);
+  if (model) {
+    args.push("--model", model);
+  }
+
+  return { ...agent, args };
+}
+
+function resolveCopilotModel(agent, requestedModel) {
+  if (typeof requestedModel !== "string") {
+    return null;
+  }
+
+  const models = Array.isArray(agent?.models) && agent.models.length > 0
+    ? agent.models
+    : COPILOT_MODEL_OPTIONS;
+  const match = models.find((model) => model.id === requestedModel);
+  if (!match || match.id === COPILOT_DEFAULT_MODEL) {
+    return null;
+  }
+
+  return match.id;
+}
+
+function isBuiltInCopilotAgent(agent) {
+  return agent?.id === "copilot" && agent.builtin === true;
+}
+
 function formatInsightsAgentForResponse(agent) {
-  return {
+  return withPublicModelOptions({
     id: agent.id,
     label: agent.label,
     builtin: Boolean(agent.builtin),
     argvPrompt: Boolean(agent.argvPrompt),
     fullPermissions: Boolean(agent.fullPermissions),
     available: Boolean(agent.available),
+  }, agent);
+}
+
+function withPublicModelOptions(publicAgent, sourceAgent) {
+  if (
+    !isBuiltInCopilotAgent(sourceAgent)
+    || !Array.isArray(sourceAgent.models)
+    || sourceAgent.models.length === 0
+  ) {
+    return publicAgent;
+  }
+
+  return {
+    ...publicAgent,
+    models: sourceAgent.models.map((model) => ({ id: model.id, label: model.label })),
+    defaultModel: sourceAgent.defaultModel || sourceAgent.models[0]?.id || null,
   };
 }
 
