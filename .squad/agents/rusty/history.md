@@ -9,3 +9,9 @@
 ## Learnings
 
 <!-- Append new learnings below. Each entry is something lasting about the project. -->
+
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): Cash-flow exclusions persist next to the cache, survive reset, and drive summary/monthly/insights/charts from included transactions only while visible lists carry `excluded` flags — decided by Rusty, Saul
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): PAT gate stores the RiseUp PAT outside the repo with strict perms, verifies before persisting, keeps routes loopback-only, and never returns/logs the token — decided by Rusty, Saul
+- 📌 Team update (2026-07-18T07:18:04.552+03:00): AI insights backend uses argv-only CLI execution with prompt on stdin, aggregates-only context honoring exclusions, range validation, stdout cap, timeout, single-flight guard, and child env that excludes `RISEUP_PAT` — decided by Danny, Rusty, Livingston, Saul
+- 📌 Team update (2026-07-18T09:46:35+03:00): PR #19 is green after review: bare `copilot` now resolves to `copilot --prompt {prompt} --allow-all-tools` through the `{prompt}` argv-placeholder path, while stdin remains the default for other agents; Linus approved after Saul's UI disclosure.
+- 📌 Team update (2026-07-18T11:07:00+03:00): PR #20 is green: AI insights now has built-in Copilot via the npm-loader node resolver, v2 selected/custom-agent config with select/add/remove and v1 migration, `agent_unavailable`, and read-time dedupe of built-in-equivalent customs — decided by Rusty, Saul, Linus
