@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "check": "node --check src/server.js && node --check src/cache.js && node --check src/insights.js && node --check src/exclusions.js && node --check src/patStore.js && node --check src/riseupMcpClient.js && node --check public/app.js && node --check public/transactionFilters.js && node --check public/charts.js && node --check public/patGateView.js",
+    "check": "node --check src/server.js && node --check src/cache.js && node --check src/insights.js && node --check src/insightsPrompt.js && node --check src/exclusions.js && node --check src/patStore.js && node --check src/riseupMcpClient.js && node --check public/app.js && node --check public/transactionFilters.js && node --check public/charts.js && node --check public/patGateView.js",
     "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
