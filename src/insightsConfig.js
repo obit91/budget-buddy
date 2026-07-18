@@ -124,6 +124,13 @@ export async function selectInsightsAgent(id) {
 export async function addCustomInsightsAgent(input) {
   const validated = validateInsightsConfigInput(input);
   const config = await readPersistentConfig();
+  const builtInId = getBuiltInEquivalentAgentId(validated.command);
+  if (builtInId) {
+    config.selected = builtInId;
+    await writeInsightsConfig(config);
+    return toPublicBuiltInAgent(getBuiltInInsightsAgent(builtInId));
+  }
+
   const existingIds = new Set(config.customAgents.map((agent) => agent.id));
   const id = generateCustomAgentId(validated, existingIds);
   const agent = {
@@ -225,8 +232,7 @@ export function validateInsightsConfigInput(body = {}) {
 
 /**
  * Persist a v2 config atomically. For compatibility, passing a legacy
- * {command,args,label,timeoutMs} descriptor writes it as one selected custom
- * agent in the v2 shape.
+ * {command,args,label,timeoutMs} descriptor writes it in the v2 shape.
  *
  * @param {object} config
  * @returns {Promise<{ version: 2, selected: string|null, customAgents: Array<object>,
@@ -238,14 +244,20 @@ export async function writeInsightsConfig(config) {
       ? normalizeV2Config(config, "file")
       : legacyDescriptorToConfig(config);
 
-  const filePath = getInsightsConfigFilePath();
-  await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
-
   const payload = {
     version: CONFIG_VERSION,
     selected: normalized.selected,
     customAgents: normalized.customAgents,
   };
+  await persistInsightsConfigPayload(payload);
+
+  return withConfigured({ ...payload, source: "file" });
+}
+
+async function persistInsightsConfigPayload(payload) {
+  const filePath = getInsightsConfigFilePath();
+  await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
+
   const tempPath = `${filePath}.${process.pid}.tmp`;
   await fs.writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
   try {
@@ -258,8 +270,6 @@ export async function writeInsightsConfig(config) {
     }
     throw error;
   }
-
-  return withConfigured({ ...payload, source: "file" });
 }
 
 function readEnvConfig(env) {
@@ -329,7 +339,15 @@ async function readFileConfig() {
   }
 
   if (parsed.version === CONFIG_VERSION || Array.isArray(parsed.customAgents)) {
-    return normalizeV2Config(parsed, "file");
+    const { config, dedupedBuiltInEquivalent } = normalizeV2ConfigWithMeta(parsed, "file");
+    if (dedupedBuiltInEquivalent) {
+      await persistInsightsConfigPayload({
+        version: CONFIG_VERSION,
+        selected: config.selected,
+        customAgents: config.customAgents,
+      });
+    }
+    return config;
   }
 
   return migrateV1Config(parsed);
@@ -341,33 +359,71 @@ async function readPersistentConfig() {
 }
 
 function normalizeV2Config(input, source) {
+  return normalizeV2ConfigWithMeta(input, source).config;
+}
+
+function normalizeV2ConfigWithMeta(input, source) {
   const seen = new Set();
   const customAgents = [];
+  const builtInEquivalentSelections = new Map();
+  let dedupedBuiltInEquivalent = false;
 
   if (Array.isArray(input.customAgents)) {
     for (const item of input.customAgents) {
-      const agent = normalizeCustomAgent(item, seen);
-      if (agent) {
-        seen.add(agent.id);
-        customAgents.push(agent);
+      const agent = normalizeCustomAgent(item);
+      if (!agent) {
+        continue;
       }
+
+      const builtInId = getBuiltInEquivalentAgentId(agent.command);
+      if (seen.has(agent.id)) {
+        if (builtInId) {
+          dedupedBuiltInEquivalent = true;
+        }
+        continue;
+      }
+
+      seen.add(agent.id);
+      if (builtInId) {
+        builtInEquivalentSelections.set(agent.id, builtInId);
+        dedupedBuiltInEquivalent = true;
+        continue;
+      }
+      customAgents.push(agent);
     }
   }
 
-  const selected = normalizePersistedSelection(input.selected, customAgents);
-
-  return withConfigured({
-    version: CONFIG_VERSION,
-    selected,
+  const selected = normalizePersistedSelection(
+    input.selected,
     customAgents,
-    source,
-  });
+    builtInEquivalentSelections,
+  );
+
+  return {
+    config: withConfigured({
+      version: CONFIG_VERSION,
+      selected,
+      customAgents,
+      source,
+    }),
+    dedupedBuiltInEquivalent,
+  };
 }
 
 function migrateV1Config(input) {
   const command = typeof input.command === "string" ? input.command.trim() : "";
   if (command === "") {
     return emptyConfig("none");
+  }
+
+  const builtInId = getBuiltInEquivalentAgentId(command);
+  if (builtInId) {
+    return withConfigured({
+      version: CONFIG_VERSION,
+      selected: builtInId,
+      customAgents: [],
+      source: "file",
+    });
   }
 
   const args = Array.isArray(input.args)
@@ -390,6 +446,16 @@ function migrateV1Config(input) {
 
 function legacyDescriptorToConfig(input) {
   const validated = validateInsightsConfigInput(input);
+  const builtInId = getBuiltInEquivalentAgentId(validated.command);
+  if (builtInId) {
+    return withConfigured({
+      version: CONFIG_VERSION,
+      selected: builtInId,
+      customAgents: [],
+      source: "file",
+    });
+  }
+
   const args = resolveReadTimeArgs(validated.command, validated.args);
   const timeoutMs = isCopilotDefaultInvocation(validated.command, validated.args)
     ? COPILOT_INSIGHTS_TIMEOUT_MS
@@ -418,7 +484,7 @@ function legacyDescriptorToConfig(input) {
   });
 }
 
-function normalizeCustomAgent(item, seen) {
+function normalizeCustomAgent(item) {
   if (!item || typeof item !== "object") {
     return null;
   }
@@ -435,14 +501,14 @@ function normalizeCustomAgent(item, seen) {
   const label = deriveLabel(item.label, command);
   const id = normalizeCustomId(item.id) || deterministicCustomAgentId({ command, args, timeoutMs, label });
 
-  if (seen.has(id)) {
-    return null;
-  }
-
   return { id, label, command, args, timeoutMs };
 }
 
-function normalizePersistedSelection(selected, customAgents) {
+function normalizePersistedSelection(
+  selected,
+  customAgents,
+  builtInEquivalentSelections = new Map(),
+) {
   if (selected === null || selected === undefined || selected === "") {
     return null;
   }
@@ -458,6 +524,10 @@ function normalizePersistedSelection(selected, customAgents) {
   }
 
   const customId = parseCustomSelection(normalized);
+  const builtInId = customId ? builtInEquivalentSelections.get(customId) : null;
+  if (builtInId) {
+    return builtInId;
+  }
   if (customId && customAgents.some((agent) => agent.id === customId)) {
     return `${CUSTOM_PREFIX}${customId}`;
   }
@@ -623,9 +693,19 @@ function isCopilotDefaultInvocation(command, args) {
 }
 
 function isCopilotCommand(command) {
+  return getBuiltInEquivalentAgentId(command) === "copilot";
+}
+
+function getBuiltInEquivalentAgentId(command) {
+  const candidate = normalizeCommandBasename(command);
+  return candidate && getBuiltInInsightsAgent(candidate) ? candidate : null;
+}
+
+function normalizeCommandBasename(command) {
   return (String(command || "").split(/[\\/]/).pop() || "")
+    .trim()
     .replace(/\.(?:exe|cmd|ps1|bat)$/i, "")
-    .toLowerCase() === "copilot";
+    .toLowerCase();
 }
 
 function arraysEqual(left, right) {

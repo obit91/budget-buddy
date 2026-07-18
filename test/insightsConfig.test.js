@@ -187,7 +187,7 @@ test("v1 config migrates on read into one selected custom agent", async (t) => {
   assert.equal(config.customAgents[0].timeoutMs, 45000);
 });
 
-test("v1 bare Copilot config migrates to custom selection but resolves through the Copilot loader", async (t) => {
+test("v1 bare Copilot config migrates to the Copilot built-in", async (t) => {
   const tempDir = useTempCacheDir(t);
   await fs.mkdir(tempDir, { recursive: true });
   await fs.writeFile(
@@ -196,22 +196,81 @@ test("v1 bare Copilot config migrates to custom selection but resolves through t
     "utf8",
   );
 
-  const selected = await getSelectedInsightsAgent(
-    {},
-    {
-      resolveCopilotInvocation: () => ({
-        command: "node",
-        args: ["npm-loader.js", "--prompt", "{prompt}", "--allow-all-tools"],
-      }),
-    },
-  );
+  const config = await getInsightsConfig({});
+  assert.equal(config.version, 2);
+  assert.equal(config.source, "file");
+  assert.equal(config.selected, "copilot");
+  assert.deepEqual(config.customAgents, []);
+});
 
-  assert.match(selected.id, /^custom:copilot-[a-f0-9]{8}$/);
-  assert.equal(selected.command, "node");
-  assert.deepEqual(selected.args, ["npm-loader.js", "--prompt", "{prompt}", "--allow-all-tools"]);
-  assert.equal(selected.argvPrompt, true);
-  assert.equal(selected.fullPermissions, true);
-  assert.equal(selected.timeoutMs, 120000);
+for (const command of ["copilot", "CoPiLoT.cmd", "C:\\tools\\COPILOT.EXE"]) {
+  test(`v2 built-in-equivalent custom agent ${command} is deduped on read`, async (t) => {
+    const tempDir = useTempCacheDir(t);
+    await fs.mkdir(tempDir, { recursive: true });
+    await fs.writeFile(
+      getInsightsConfigFilePath(),
+      JSON.stringify({
+        version: 2,
+        selected: "custom:old-copilot",
+        customAgents: [
+          {
+            id: "old-copilot",
+            label: "Copilot",
+            command,
+            args: [],
+            timeoutMs: 60000,
+          },
+          {
+            id: "llm-agent",
+            label: "llm",
+            command: "llm",
+            args: ["--json"],
+            timeoutMs: 45000,
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const config = await getInsightsConfig({});
+    assert.equal(config.selected, "copilot");
+    assert.equal(config.customAgents.length, 1);
+    assert.equal(config.customAgents[0].id, "llm-agent");
+    assert.equal(config.customAgents[0].command, "llm");
+    assert.deepEqual(config.customAgents[0].args, ["--json"]);
+
+    const snapshot = await getInsightsConfigSnapshot({}, { resolveCopilotInvocation: () => null });
+    assert.deepEqual(
+      snapshot.customAgents.map((agent) => agent.command),
+      ["llm"],
+    );
+
+    const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
+    assert.equal(raw.selected, "copilot");
+    assert.equal(raw.customAgents.length, 1);
+    assert.equal(raw.customAgents[0].command, "llm");
+  });
+}
+
+test("adding a custom Copilot command selects the built-in without creating a custom agent", async (t) => {
+  useTempCacheDir(t);
+
+  const added = await addCustomInsightsAgent({
+    command: "copilot",
+    args: [],
+    label: "Copilot",
+  });
+
+  assert.equal(added.id, "copilot");
+  assert.equal(added.builtin, true);
+
+  const config = await getInsightsConfig({});
+  assert.equal(config.selected, "copilot");
+  assert.deepEqual(config.customAgents, []);
+
+  const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
+  assert.equal(raw.selected, "copilot");
+  assert.deepEqual(raw.customAgents, []);
 });
 
 test("env overrides win over the on-disk file and report an ephemeral custom agent", async (t) => {
