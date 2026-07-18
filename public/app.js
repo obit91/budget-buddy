@@ -27,10 +27,14 @@ const shekel = new Intl.NumberFormat("he-IL", {
 const CHART = { w: 720, h: 300, pad: { top: 22, right: 22, bottom: 48, left: 68 } };
 const PLOT_W = CHART.w - CHART.pad.left - CHART.pad.right;
 const PLOT_H = CHART.h - CHART.pad.top - CHART.pad.bottom;
-const CATEGORY_COLORS = ["#1f4d7a", "#b98b2f", "#3f7d5a", "#c2683f", "#7c6bab", "#4c8ca3"];
-const INCOME_COLOR = "#067647";
-const EXPENSE_COLOR = "#b98b2f";
-const NET_COLOR = "#1f4d7a";
+// Chart palette mirrors the CSS design-system tokens. Income = emerald,
+// expenses = amber (kept warm rather than red so it stays colour-blind safe
+// next to income), net/primary = blue. Category colours are a distinct,
+// high-contrast categorical set.
+const CATEGORY_COLORS = ["#1d4ed8", "#b45309", "#047857", "#7c3aed", "#0891b2", "#be185d"];
+const INCOME_COLOR = "#047857";
+const EXPENSE_COLOR = "#b45309";
+const NET_COLOR = "#1d4ed8";
 const shekelPrecise = new Intl.NumberFormat("he-IL", {
   style: "currency",
   currency: "ILS",
@@ -1711,7 +1715,7 @@ function polyline(points) {
 
 function marker(x, y, color, partial, title, value) {
   const cls = partial ? "chart-marker chart-marker--partial" : "chart-marker";
-  return `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${partial ? "#fffaf0" : color}" stroke="${color}" ${tip(title, value)}><title>${escapeHtml(`${title}: ${value}`)}</title></circle>`;
+  return `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${partial ? "#ffffff" : color}" stroke="${color}" ${tip(title, value)}><title>${escapeHtml(`${title}: ${value}`)}</title></circle>`;
 }
 
 function hatchPattern(id, color) {
