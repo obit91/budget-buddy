@@ -20,6 +20,7 @@ const RANGE_PRESET_LABELS = {
   "1m": "1 month back",
   "3m": "3 months back",
   "6m": "6 months back",
+  "12m": "12 months back",
 };
 
 const DEFAULT_LABEL = RANGE_PRESET_LABELS["3m"];

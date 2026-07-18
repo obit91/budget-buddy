@@ -250,6 +250,30 @@
               </p>
             </div>
 
+            <fieldset id="insightsPeriodControl" class="ai-insights__period">
+              <legend class="ai-insights__period-legend">Analysis period</legend>
+              <p id="insightsPeriodHelp" class="ai-insights__period-help">
+                Choose how far back Budget Buddy looks when generating insights.
+              </p>
+              <div class="ai-insights__period-options">
+                <label class="ai-insights__period-option">
+                  <input type="radio" name="insightsPeriod" value="3m" checked />
+                  <span class="ai-insights__period-name">Short term</span>
+                  <span class="ai-insights__period-span">Last 3 months</span>
+                </label>
+                <label class="ai-insights__period-option">
+                  <input type="radio" name="insightsPeriod" value="6m" />
+                  <span class="ai-insights__period-name">Mid term</span>
+                  <span class="ai-insights__period-span">Last 6 months</span>
+                </label>
+                <label class="ai-insights__period-option">
+                  <input type="radio" name="insightsPeriod" value="12m" />
+                  <span class="ai-insights__period-name">Long term</span>
+                  <span class="ai-insights__period-span">Last 12 months</span>
+                </label>
+              </div>
+            </fieldset>
+
             <label class="ai-insights__consent">
               <input type="checkbox" id="insightsConsent" />
               <span id="insightsConsentText"
