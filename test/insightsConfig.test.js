@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  addCustomInsightsAgent,
   getInsightsConfig,
   getInsightsConfigFilePath,
+  getInsightsConfigSnapshot,
+  getSelectedInsightsAgent,
+  removeCustomInsightsAgent,
+  selectInsightsAgent,
   validateInsightsConfigInput,
   writeInsightsConfig,
 } from "../src/insightsConfig.js";
-
-const COPILOT_DEFAULT_ARGS = ["--prompt", "{prompt}", "--allow-all-tools"];
 
 function useTempCacheDir(t) {
   const originalCacheDir = process.env.BUDGET_BUDDY_CACHE_DIR;
@@ -31,150 +34,238 @@ function useTempCacheDir(t) {
   return tempDir;
 }
 
-test("insights config defaults to unconfigured with no file or env", async (t) => {
+test("insights config defaults to no selection and exposes Copilot built-in availability", async (t) => {
   useTempCacheDir(t);
 
   const config = await getInsightsConfig({});
+  assert.equal(config.version, 2);
   assert.equal(config.configured, false);
   assert.equal(config.source, "none");
-  assert.equal(config.command, null);
-  assert.deepEqual(config.args, []);
-  assert.equal(config.timeoutMs, 60000);
-  assert.equal(config.label, null);
+  assert.equal(config.selected, null);
+  assert.deepEqual(config.customAgents, []);
+
+  const snapshot = await getInsightsConfigSnapshot({}, { resolveCopilotInvocation: () => null });
+  assert.equal(snapshot.configured, false);
+  assert.equal(snapshot.selected, null);
+  assert.deepEqual(snapshot.customAgents, []);
+  assert.deepEqual(snapshot.builtins, [
+    {
+      id: "copilot",
+      label: "GitHub Copilot CLI",
+      builtin: true,
+      argvPrompt: true,
+      fullPermissions: true,
+      available: false,
+    },
+  ]);
 });
 
-test("insights config store round-trips atomically under BUDGET_BUDDY_CACHE_DIR", async (t) => {
+test("custom agents can be added, auto-selected, resolved, and persisted as v2", async (t) => {
   const tempDir = useTempCacheDir(t);
-
   assert.equal(getInsightsConfigFilePath(), path.join(tempDir, "insights-agent.json"));
 
-  const saved = await writeInsightsConfig({
+  const added = await addCustomInsightsAgent({
     command: "claude",
     args: ["-p", "--output-format", "text"],
     timeoutMs: 45000,
     label: "Claude Code",
   });
-  assert.equal(saved.label, "Claude Code");
+
+  assert.match(added.id, /^custom:claude-code-[a-f0-9]{8}/);
+  assert.equal(added.label, "Claude Code");
+  assert.equal(added.command, "claude");
 
   const config = await getInsightsConfig({});
   assert.equal(config.configured, true);
   assert.equal(config.source, "file");
-  assert.equal(config.command, "claude");
-  assert.deepEqual(config.args, ["-p", "--output-format", "text"]);
-  assert.equal(config.timeoutMs, 45000);
-  assert.equal(config.label, "Claude Code");
+  assert.equal(config.selected, added.id);
+  assert.equal(config.customAgents.length, 1);
+  assert.equal(config.customAgents[0].id, added.id.slice("custom:".length));
+  assert.deepEqual(config.customAgents[0].args, ["-p", "--output-format", "text"]);
+  assert.equal(config.customAgents[0].timeoutMs, 45000);
+
+  const selected = await getSelectedInsightsAgent({});
+  assert.equal(selected.id, added.id);
+  assert.equal(selected.label, "Claude Code");
+  assert.equal(selected.command, "claude");
+  assert.deepEqual(selected.args, ["-p", "--output-format", "text"]);
+  assert.equal(selected.timeoutMs, 45000);
+  assert.equal(selected.builtin, false);
+  assert.equal(selected.argvPrompt, false);
+  assert.equal(selected.available, true);
 
   const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
-  assert.equal(raw.command, "claude");
-  assert.equal(raw.label, "Claude Code");
+  assert.equal(raw.version, 2);
+  assert.equal(raw.selected, added.id);
+  assert.equal(raw.customAgents[0].command, "claude");
+  assert.equal(raw.customAgents[0].label, "Claude Code");
 });
 
-test("insights config derives a label from the command when omitted", async (t) => {
+test("custom agent labels are derived from the command when omitted", async (t) => {
   useTempCacheDir(t);
 
-  await writeInsightsConfig({ command: "/usr/local/bin/llm", args: [] });
+  const added = await addCustomInsightsAgent({ command: "/usr/local/bin/llm", args: [] });
+  assert.equal(added.label, "llm");
+});
+
+test("selecting the Copilot built-in resolves availability via injected resolver", async (t) => {
+  useTempCacheDir(t);
+  await selectInsightsAgent("copilot");
+
+  const available = await getSelectedInsightsAgent(
+    {},
+    {
+      resolveCopilotInvocation: () => ({
+        command: process.execPath,
+        args: ["loader.js", "--prompt", "{prompt}", "--allow-all-tools"],
+      }),
+    },
+  );
+  assert.equal(available.id, "copilot");
+  assert.equal(available.label, "GitHub Copilot CLI");
+  assert.equal(available.builtin, true);
+  assert.equal(available.argvPrompt, true);
+  assert.equal(available.fullPermissions, true);
+  assert.equal(available.available, true);
+  assert.equal(available.command, process.execPath);
+  assert.equal(available.timeoutMs, 120000);
+
+  const unavailable = await getSelectedInsightsAgent(
+    {},
+    { resolveCopilotInvocation: () => null },
+  );
+  assert.equal(unavailable.id, "copilot");
+  assert.equal(unavailable.available, false);
+  assert.equal(unavailable.command, null);
+  assert.equal(unavailable.unavailableReason, "copilot_not_installed");
+
+  const snapshot = await getInsightsConfigSnapshot({}, { resolveCopilotInvocation: () => null });
+  assert.equal(snapshot.configured, false);
+  assert.equal(snapshot.selected.id, "copilot");
+  assert.equal(snapshot.selected.available, false);
+});
+
+test("removing a selected custom agent clears selection and built-ins cannot be removed", async (t) => {
+  useTempCacheDir(t);
+  const added = await addCustomInsightsAgent({ command: "llm", args: ["--json"] });
+
+  await removeCustomInsightsAgent(added.id);
   const config = await getInsightsConfig({});
-  assert.equal(config.label, "llm");
+  assert.equal(config.configured, false);
+  assert.equal(config.selected, null);
+  assert.deepEqual(config.customAgents, []);
+
+  await assert.rejects(
+    () => removeCustomInsightsAgent("copilot"),
+    (error) => error.statusCode === 400 && /Built-in/.test(error.message),
+  );
 });
 
-test("insights config applies copilot argv defaults at read time when no args were stored", async (t) => {
-  useTempCacheDir(t);
+test("v1 config migrates on read into one selected custom agent", async (t) => {
+  const tempDir = useTempCacheDir(t);
+  await fs.mkdir(tempDir, { recursive: true });
+  await fs.writeFile(
+    getInsightsConfigFilePath(),
+    JSON.stringify({
+      version: 1,
+      command: "legacy-agent",
+      args: ["--json"],
+      timeoutMs: 45000,
+      label: "Legacy Agent",
+    }),
+    "utf8",
+  );
 
-  for (const command of ["copilot", "copilot.exe", "copilot.cmd"]) {
-    await writeInsightsConfig({ command, args: [] });
-
-    const config = await getInsightsConfig({});
-    assert.equal(config.configured, true);
-    assert.equal(config.source, "file");
-    assert.equal(config.command, command);
-    assert.deepEqual(config.args, COPILOT_DEFAULT_ARGS);
-
-    const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
-    assert.equal(raw.command, command);
-    assert.deepEqual(raw.args, []);
-  }
+  const config = await getInsightsConfig({});
+  assert.equal(config.version, 2);
+  assert.equal(config.source, "file");
+  assert.match(config.selected, /^custom:legacy-agent-[a-f0-9]{8}$/);
+  assert.equal(config.customAgents.length, 1);
+  assert.equal(config.customAgents[0].label, "Legacy Agent");
+  assert.equal(config.customAgents[0].command, "legacy-agent");
+  assert.deepEqual(config.customAgents[0].args, ["--json"]);
+  assert.equal(config.customAgents[0].timeoutMs, 45000);
 });
 
-test("env insights config applies copilot argv defaults when no args were supplied", async (t) => {
-  useTempCacheDir(t);
+test("v1 bare Copilot config migrates to custom selection but resolves through the Copilot loader", async (t) => {
+  const tempDir = useTempCacheDir(t);
+  await fs.mkdir(tempDir, { recursive: true });
+  await fs.writeFile(
+    getInsightsConfigFilePath(),
+    JSON.stringify({ version: 1, command: "copilot", args: [], label: "copilot" }),
+    "utf8",
+  );
 
-  const config = await getInsightsConfig({
-    BUDGET_BUDDY_INSIGHTS_CMD: "copilot",
-  });
-  assert.equal(config.configured, true);
-  assert.equal(config.source, "env");
-  assert.equal(config.command, "copilot");
-  assert.deepEqual(config.args, COPILOT_DEFAULT_ARGS);
+  const selected = await getSelectedInsightsAgent(
+    {},
+    {
+      resolveCopilotInvocation: () => ({
+        command: "node",
+        args: ["npm-loader.js", "--prompt", "{prompt}", "--allow-all-tools"],
+      }),
+    },
+  );
+
+  assert.match(selected.id, /^custom:copilot-[a-f0-9]{8}$/);
+  assert.equal(selected.command, "node");
+  assert.deepEqual(selected.args, ["npm-loader.js", "--prompt", "{prompt}", "--allow-all-tools"]);
+  assert.equal(selected.argvPrompt, true);
+  assert.equal(selected.fullPermissions, true);
+  assert.equal(selected.timeoutMs, 120000);
 });
 
-test("insights config does not override user-supplied args for known agents", async (t) => {
+test("env overrides win over the on-disk file and report an ephemeral custom agent", async (t) => {
   useTempCacheDir(t);
+  await addCustomInsightsAgent({ command: "claude", args: ["-p"], label: "Claude Code" });
 
-  await writeInsightsConfig({ command: "copilot", args: ["--custom", "{prompt}"] });
-  const fileConfig = await getInsightsConfig({});
-  assert.deepEqual(fileConfig.args, ["--custom", "{prompt}"]);
-
-  const envConfig = await getInsightsConfig({
-    BUDGET_BUDDY_INSIGHTS_CMD: "copilot",
-    BUDGET_BUDDY_INSIGHTS_ARGS: '["--custom","{prompt}"]',
-  });
-  assert.deepEqual(envConfig.args, ["--custom", "{prompt}"]);
-});
-
-test("insights config leaves unknown no-args commands arg-less", async (t) => {
-  useTempCacheDir(t);
-
-  await writeInsightsConfig({ command: "unknown-agent", args: [] });
-  const fileConfig = await getInsightsConfig({});
-  assert.deepEqual(fileConfig.args, []);
-
-  const envConfig = await getInsightsConfig({
-    BUDGET_BUDDY_INSIGHTS_CMD: "unknown-agent",
-  });
-  assert.deepEqual(envConfig.args, []);
-});
-
-test("insights config strict permissions where the platform supports them", async (t) => {
-  useTempCacheDir(t);
-  await writeInsightsConfig({ command: "claude", args: [] });
-
-  if (process.platform === "win32") {
-    t.skip("POSIX permission bits are not enforced on Windows");
-    return;
-  }
-
-  const fileStat = await fs.stat(getInsightsConfigFilePath());
-  const dirStat = await fs.stat(path.dirname(getInsightsConfigFilePath()));
-  assert.equal(fileStat.mode & 0o777, 0o600);
-  assert.equal(dirStat.mode & 0o777, 0o700);
-});
-
-test("env overrides win over the on-disk file and report source env", async (t) => {
-  useTempCacheDir(t);
-  await writeInsightsConfig({ command: "claude", args: ["-p"], label: "Claude Code" });
-
-  const config = await getInsightsConfig({
+  const env = {
     BUDGET_BUDDY_INSIGHTS_CMD: "ollama",
     BUDGET_BUDDY_INSIGHTS_ARGS: '["run","llama3"]',
-  });
+  };
+  const config = await getInsightsConfig(env);
   assert.equal(config.configured, true);
   assert.equal(config.source, "env");
-  assert.equal(config.command, "ollama");
-  assert.deepEqual(config.args, ["run", "llama3"]);
-  assert.equal(config.label, "ollama");
+  assert.equal(config.selected, "custom:env");
+  assert.equal(config.customAgents.length, 1);
+  assert.equal(config.customAgents[0].command, "ollama");
+  assert.deepEqual(config.customAgents[0].args, ["run", "llama3"]);
+
+  const selected = await getSelectedInsightsAgent(env);
+  assert.equal(selected.id, "custom:env");
+  assert.equal(selected.label, "ollama");
+  assert.equal(selected.available, true);
 });
 
 test("env override tolerates malformed args JSON by using no args", async (t) => {
   useTempCacheDir(t);
 
-  const config = await getInsightsConfig({
+  const selected = await getSelectedInsightsAgent({
     BUDGET_BUDDY_INSIGHTS_CMD: "codex",
     BUDGET_BUDDY_INSIGHTS_ARGS: "not-json",
   });
-  assert.equal(config.configured, true);
-  assert.equal(config.source, "env");
-  assert.equal(config.command, "codex");
-  assert.deepEqual(config.args, []);
+
+  assert.equal(selected.command, "codex");
+  assert.deepEqual(selected.args, []);
+});
+
+test("env Copilot override uses the safe Copilot resolver path", async (t) => {
+  useTempCacheDir(t);
+
+  const selected = await getSelectedInsightsAgent(
+    { BUDGET_BUDDY_INSIGHTS_CMD: "copilot" },
+    {
+      resolveCopilotInvocation: () => ({
+        command: "node",
+        args: ["loader.js", "--prompt", "{prompt}", "--allow-all-tools"],
+      }),
+    },
+  );
+
+  assert.equal(selected.id, "custom:env");
+  assert.equal(selected.command, "node");
+  assert.deepEqual(selected.args, ["loader.js", "--prompt", "{prompt}", "--allow-all-tools"]);
+  assert.equal(selected.timeoutMs, 120000);
+  assert.equal(selected.fullPermissions, true);
 });
 
 test("a corrupt config file is treated as unconfigured", async (t) => {
@@ -185,6 +276,36 @@ test("a corrupt config file is treated as unconfigured", async (t) => {
   const config = await getInsightsConfig({});
   assert.equal(config.configured, false);
   assert.equal(config.source, "none");
+});
+
+test("writeInsightsConfig accepts a legacy descriptor and persists v2", async (t) => {
+  useTempCacheDir(t);
+  const saved = await writeInsightsConfig({
+    command: "claude",
+    args: ["-p"],
+    label: "Claude Code",
+  });
+
+  assert.equal(saved.version, 2);
+  assert.match(saved.selected, /^custom:claude-code-[a-f0-9]{8}$/);
+  const raw = JSON.parse(await fs.readFile(getInsightsConfigFilePath(), "utf8"));
+  assert.equal(raw.version, 2);
+  assert.equal(raw.customAgents[0].label, "Claude Code");
+});
+
+test("insights config strict permissions where the platform supports them", async (t) => {
+  useTempCacheDir(t);
+  await addCustomInsightsAgent({ command: "claude", args: [] });
+
+  if (process.platform === "win32") {
+    t.skip("POSIX permission bits are not enforced on Windows");
+    return;
+  }
+
+  const fileStat = await fs.stat(getInsightsConfigFilePath());
+  const dirStat = await fs.stat(path.dirname(getInsightsConfigFilePath()));
+  assert.equal(fileStat.mode & 0o777, 0o600);
+  assert.equal(dirStat.mode & 0o777, 0o700);
 });
 
 test("validateInsightsConfigInput accepts a well-formed body", () => {

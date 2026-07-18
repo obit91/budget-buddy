@@ -1,0 +1,264 @@
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const COPILOT_ID = "copilot";
+const COPILOT_TIMEOUT_MS = 120_000;
+const COPILOT_PROMPT_ARGS = ["--prompt", "{prompt}", "--allow-all-tools"];
+const NPM_ROOT_TIMEOUT_MS = 2_000;
+
+export const BUILTIN_INSIGHTS_AGENTS = [
+  {
+    id: COPILOT_ID,
+    label: "GitHub Copilot CLI",
+    builtin: true,
+    argvPrompt: true,
+    fullPermissions: true,
+    timeoutMs: COPILOT_TIMEOUT_MS,
+  },
+];
+
+export function getBuiltInInsightsAgents(deps = {}) {
+  return BUILTIN_INSIGHTS_AGENTS.map((agent) => {
+    const resolved = resolveBuiltInInsightsAgent(agent.id, deps);
+    return {
+      ...agent,
+      available: Boolean(resolved?.available),
+    };
+  });
+}
+
+export function getBuiltInInsightsAgent(id) {
+  return BUILTIN_INSIGHTS_AGENTS.find((agent) => agent.id === id) || null;
+}
+
+export function resolveBuiltInInsightsAgent(id, deps = {}) {
+  const agent = getBuiltInInsightsAgent(id);
+  if (!agent) {
+    return null;
+  }
+
+  if (id === COPILOT_ID) {
+    const resolver =
+      typeof deps.resolveCopilotInvocation === "function"
+        ? deps.resolveCopilotInvocation
+        : resolveCopilotInvocation;
+    const invocation = safeResolve(() => resolver(deps));
+
+    return {
+      ...agent,
+      command: invocation?.command || null,
+      args: invocation?.args || [],
+      available: Boolean(invocation),
+      unavailableReason: invocation ? null : "copilot_not_installed",
+    };
+  }
+
+  return { ...agent, command: null, args: [], available: false };
+}
+
+export function resolveCopilotInvocation(deps = {}) {
+  const env = deps.env || process.env;
+  const platform = deps.platform || process.platform;
+  const exists = typeof deps.exists === "function" ? deps.exists : fs.existsSync;
+  const execPath = typeof deps.execPath === "string" ? deps.execPath : process.execPath;
+  const pathValue = getPathValue(env, deps.path);
+  const pathTools = getPathTools(platform);
+
+  const launcher = findLauncherOnPath(COPILOT_ID, {
+    platform,
+    exists,
+    pathValue,
+  });
+
+  if (launcher) {
+    const loader = pathTools.join(
+      pathTools.dirname(launcher),
+      "node_modules",
+      "@github",
+      "copilot",
+      "npm-loader.js",
+    );
+
+    if (exists(loader)) {
+      return copilotNodeInvocation(execPath, loader);
+    }
+  }
+
+  const npmRoot = resolveGlobalNpmRoot({
+    env,
+    platform,
+    exists,
+    execPath,
+    pathValue,
+    spawnSync: typeof deps.spawnSync === "function" ? deps.spawnSync : spawnSync,
+  });
+
+  if (npmRoot) {
+    const loader = pathTools.join(npmRoot, "@github", "copilot", "npm-loader.js");
+    if (exists(loader)) {
+      return copilotNodeInvocation(execPath, loader);
+    }
+  }
+
+  if (platform !== "win32" && launcher) {
+    return { command: COPILOT_ID, args: [...COPILOT_PROMPT_ARGS] };
+  }
+
+  return null;
+}
+
+function copilotNodeInvocation(execPath, loader) {
+  return {
+    command: execPath,
+    args: [loader, ...COPILOT_PROMPT_ARGS],
+  };
+}
+
+function resolveGlobalNpmRoot({ env, platform, exists, execPath, pathValue, spawnSync: spawnSyncFn }) {
+  const attempts = [];
+  const npmCli = findNpmCliOnPath({ platform, exists, pathValue });
+
+  if (npmCli) {
+    attempts.push({ command: execPath, args: [npmCli, "root", "-g"] });
+  }
+
+  attempts.push({ command: "npm", args: ["root", "-g"] });
+
+  for (const attempt of attempts) {
+    const root = runNpmRootAttempt(attempt, env, spawnSyncFn);
+    if (root) {
+      return root;
+    }
+  }
+
+  return null;
+}
+
+function runNpmRootAttempt(attempt, env, spawnSyncFn) {
+  let result;
+  try {
+    result = spawnSyncFn(attempt.command, attempt.args, {
+      shell: false,
+      windowsHide: true,
+      timeout: NPM_ROOT_TIMEOUT_MS,
+      encoding: "utf8",
+      env: buildResolverEnv(env),
+    });
+  } catch {
+    return null;
+  }
+
+  if (!result || result.error || result.status !== 0) {
+    return null;
+  }
+
+  const stdout = Buffer.isBuffer(result.stdout)
+    ? result.stdout.toString("utf8")
+    : String(result.stdout || "");
+  const lines = stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return lines.at(-1) || null;
+}
+
+function findNpmCliOnPath({ platform, exists, pathValue }) {
+  const launcher = findLauncherOnPath("npm", { platform, exists, pathValue });
+  if (!launcher) {
+    return null;
+  }
+
+  const pathTools = getPathTools(platform);
+  const npmCli = pathTools.join(
+    pathTools.dirname(launcher),
+    "node_modules",
+    "npm",
+    "bin",
+    "npm-cli.js",
+  );
+
+  return exists(npmCli) ? npmCli : null;
+}
+
+function findLauncherOnPath(command, { platform, exists, pathValue }) {
+  const pathTools = getPathTools(platform);
+  const executableNames =
+    platform === "win32"
+      ? [`${command}.cmd`, `${command}.ps1`, `${command}.exe`, command]
+      : [command];
+
+  for (const directory of splitPath(pathValue, platform)) {
+    for (const executableName of executableNames) {
+      const candidate = pathTools.join(directory, executableName);
+      if (exists(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  return null;
+}
+
+function splitPath(pathValue, platform) {
+  if (typeof pathValue !== "string" || pathValue.trim() === "") {
+    return [];
+  }
+
+  const delimiter = platform === "win32" ? ";" : ":";
+  return pathValue
+    .split(delimiter)
+    .map((entry) => entry.trim().replace(/^"(.*)"$/, "$1"))
+    .filter(Boolean);
+}
+
+function getPathValue(env, override) {
+  if (typeof override === "string") {
+    return override;
+  }
+  if (typeof env.PATH === "string") {
+    return env.PATH;
+  }
+  if (typeof env.Path === "string") {
+    return env.Path;
+  }
+  return "";
+}
+
+function getPathTools(platform) {
+  return platform === "win32" ? path.win32 : path.posix;
+}
+
+function buildResolverEnv(sourceEnv = process.env) {
+  const allowedNames = [
+    "PATH",
+    "Path",
+    "PATHEXT",
+    "SystemRoot",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+  ];
+  const env = {};
+
+  for (const name of allowedNames) {
+    if (typeof sourceEnv[name] === "string") {
+      env[name] = sourceEnv[name];
+    }
+  }
+
+  return env;
+}
+
+function safeResolve(fn) {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+}
