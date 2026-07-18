@@ -1,6 +1,17 @@
 # budget-buddy
 Local cash-flow planning app powered by RiseUp-compatible MCP integrations
 
+## Quick start
+
+After cloning, run this from the repository root:
+
+```bash
+npx .
+```
+
+The launcher installs dependencies automatically when needed, then starts the
+local-only site on the printed loopback URL (default `http://127.0.0.1:3333`).
+
 ## Local website
 
 Budget Buddy includes a local-only website that reads RiseUp data through the
@@ -9,13 +20,8 @@ loads the latest 6 cash-flow months. Later server starts refresh only the latest
 2 months, and the UI includes buttons to load older months or hard-reset the
 transaction cache.
 
-```bash
-npm install
-npm test
-npm start
-```
-
-Then open `http://localhost:3333`.
+For development, `npm start` still runs the same server once dependencies are
+present. Run `npm test` before contributing changes.
 
 The cache is stored outside the repository at `~/.budget-buddy/cache` by
 default. Set `BUDGET_BUDDY_CACHE_DIR` if you want to use a different local cache

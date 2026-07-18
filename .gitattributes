@@ -1,4 +1,5 @@
 # Squad: union merge for append-only team state files
+bin/budget-buddy.js text eol=lf
 .squad/decisions.md merge=union
 .squad/agents/*/history.md merge=union
 .squad/log/** merge=union
