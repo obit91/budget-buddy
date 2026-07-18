@@ -57,6 +57,12 @@
 **What:** Budget Buddy exposes a `budget-buddy` bin whose launcher resolves the package root, installs missing runtime dependencies with `npm ci` when `package-lock.json` is present or `npm install` otherwise, and then boots the existing loopback-only server.
 **Why:** A fresh clone should start with one `npx .` command and no manual install/start sequence while preserving the vanilla Node, no-build, dependency-free DevEx posture.
 
+### 2026-07-18T22:41:25+03:00: OSS licensing and security/privacy posture
+**By:** Linus
+**What:** The owner selected MIT licensing with Ohad Beltzer as the 2026 copyright holder. Security and privacy docs now describe the actual local-first model: loopback-only server, loopback host/origin API checks, local cache with restrictive permissions, token sourced from the user environment, no telemetry, and consent-gated aggregate-only AI insights with the token excluded from the insights child environment.
+**Pre-OSS scan:** Yellow. No tracked private environment files, hardcoded live tokens, private keys, credential-bearing connection strings, or real financial fixtures were found in tracked files. A local ignored environment file exists and must stay untracked. Scanner hits were examples/placeholders, dummy test values, sample git remotes, and generated/no-reply attribution text.
+**Why:** Public release is reasonable after normal review, but the coordinator should keep the ignored local environment file out of git and treat any future cache/export/log artifacts as release blockers.
+
 ## Governance
 
 - All meaningful changes require team consensus

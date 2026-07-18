@@ -17,3 +17,5 @@
 
 - 📌 Team update (2026-07-18T20:06:36.739+03:00): Claude built-in security posture is exact-match model argv, `shell:false`, no tool/permission-bypass flags, consent/loopback intact, and child env still excludes `RISEUP_PAT`; Copilot remains the only full-permissions exception — reviewed green by Linus
 - 📌 Team update (2026-07-18T22:15:40+03:00): Local cash-flow highlights shipped as a deterministic, privacy-preserving Overview panel from dashboard.insights[]; Danny picked the direction, Saul implemented it, Basher strengthened QA/XSS coverage, and Linus approved the review — decided by Danny, Saul, Basher, Linus
+
+- 📌 Team update (2026-07-18T22:41:25+03:00): OSS readiness shipped via PR #30: README/CONTRIBUTING, MIT/package metadata, SECURITY.md, docs/PRIVACY.md, CI workflow, and GitHub issue/PR templates are now in place for public release — decided by Danny, Linus, Basher
