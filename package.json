@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.4",
-    "@riseup-oss/mcp": "0.2.0"
+    "@riseup-oss/mcp": "0.3.0"
   },
   "engines": {
     "node": ">=18"
